@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+import { parseArgs } from 'node:util';
+import { spawn } from 'node:child_process';
+import { resolve } from 'node:path';
+import { dispatch, register, summary } from '../core/actions.mjs';
+import { get, home, list } from '../core/store.mjs';
+import { preview, migrate } from '../core/import.mjs';
+import { serve } from '../core/server.mjs';
+
+const help = `Rex Workspaces • local workspace and agent companion
+  rws new NAME [--folder PATH]       Create a workspace for a directory
+  rws list | doctor | current
+  rws tabs [--json]                   Live Rex panes by host and working folder
+  rws open ID | launch ID claude|codex | panel ID
+  rws browse ID | view ID PATH        Rex preview file blocks
+  rws dashboard [ID] [--open] [--port N] [--review REVIEW_ID]
+  rws import --preview | import HWS_ID [--root HWS_HOME] [--folder PATH]
+  rws archive ID | restore ID | rename ID NAME
+  rws task ID add TITLE [--status todo|doing|waiting|done] [--detail TEXT]
+  rws task ID move TASK_ID STATUS | task ID list
+  rws note ID [TEXT] | decision ID TEXT | context ID | search ID WORDS...
+  rws artifact ID add PATH | artifact ID list
+  rws review ID FILE | ask ID QUESTION | sketch ID TITLE [--agent AGENT_ID]
+  rws agents ID | transcript ID AGENT_ID | capture ID AGENT_ID
+  rws history ID [THREAD]              Imported conversations, read only
+  rws register --tool TOOL --thread THREAD --block BLOCK [--workspace ID]
+
+Use --json for scripts. ID accepts a unique name or . inside a managed workspace.
+Add --open to review, ask or sketch to start the dashboard in your browser.`;
+
+const args = process.argv.slice(2);
+function workspaceName(key) {
+  const matches = list().filter((w) => w.name === key);
+  if (matches.length !== 1) throw Error('Specify a unique workspace ID from rws list.');
+  return matches[0].id;
+}
+async function main() {
+  const values = [
+    'folder',
+    'root',
+    'port',
+    'review',
+    'tool',
+    'block',
+    'thread',
+    'workspace',
+    'agent',
+    'status',
+    'detail',
+  ];
+  const {
+    positionals: [cmd, ref, ...rest],
+    values: f,
+  } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      ...Object.fromEntries(values.map((key) => [key, { type: 'string' }])),
+      json: { type: 'boolean' },
+      open: { type: 'boolean' },
+      help: { type: 'boolean' },
+      preview: { type: 'boolean' },
+    },
+  });
+  if (!cmd || cmd === 'help' || f.help) return console.log(help);
+  if (cmd === 'tabs') {
+    const { snapshot } = await import('../rex/tabs.mjs');
+    if (f.json) return snapshot();
+    return (await import('../core/tabs.mjs')).monitor();
+  }
+  if (cmd === 'list') {
+    const rows = dispatch({ action: 'list' });
+    return f.json
+      ? rows
+      : rows.map((w) => [w.id, w.name, w.archived ? 'archived' : w.folder].join('\t')).join('\n') ||
+          'No workspaces yet. Run rws new NAME.';
+  }
+  if (cmd === 'doctor')
+    return { node: process.version, home: home(), rex: dispatch({ action: 'status' }) };
+  if (cmd === 'new')
+    return summary(
+      dispatch({ action: 'create', data: { name: ref, folder: resolve(f.folder || '.') } }),
+    );
+  if (cmd === 'import')
+    return f.preview || !ref
+      ? preview(f.root)
+      : migrate(ref, f.root, f.folder ? resolve(f.folder) : undefined);
+  if (cmd === 'register') {
+    const w = register({
+      workspace: f.workspace
+        ? list().find((w) => w.id === f.workspace)?.id || workspaceName(f.workspace)
+        : process.env.RWS_WORKSPACE,
+      tool: f.tool,
+      threadId: f.thread,
+      blockId: f.block || process.env.REX_BLOCK,
+    });
+    return w.agents.at(-1);
+  }
+  const resolveID = (key) => {
+    if (key === '.' || !key) {
+      if (process.env.RWS_WORKSPACE) return get(process.env.RWS_WORKSPACE).id;
+      const matches = list().filter((w) => w.folder === process.cwd() && !w.archived);
+      if (matches.length === 1) return matches[0].id;
+      throw Error('Specify a workspace ID from rws list.');
+    }
+    const items = list();
+    if (items.some((w) => w.id === key)) return key;
+    return workspaceName(key);
+  };
+  const id = cmd === 'dashboard' && !ref ? '' : resolveID(ref);
+  const call = (action, data) => dispatch({ action, id, data });
+  const dashboard = async (review = f.review) => {
+    const { url } = await serve({ id, review, port: Number(f.port || 0) });
+    console.log(f.json ? JSON.stringify({ url }) : 'Private dashboard • Ctrl+C to stop\n' + url);
+    if (f.open) {
+      const child = spawn(process.platform === 'darwin' ? '/usr/bin/open' : 'xdg-open', [url], {
+        stdio: 'ignore',
+      });
+      child.on('error', () => console.error('Open the link above in your browser.'));
+    }
+  };
+  const [sub, key, status] = rest;
+  switch (cmd) {
+    case 'dashboard':
+      return dashboard();
+    case 'current':
+      return get(id);
+    case 'panel':
+      return await (await import('../core/panel.mjs')).panel(id);
+    case 'launch':
+      return call('rex.launch', { tool: sub }).lastLaunch;
+    case 'open':
+      return summary(call('rex.open'));
+    case 'rename':
+      return summary(call('rename', { name: rest.join(' ') }));
+    case 'archive':
+    case 'restore':
+      return summary(call('archive', { archived: cmd === 'archive' }));
+    case 'browse':
+      return call('rex.browse');
+    case 'view':
+      return call('rex.view', { path: sub });
+    case 'history':
+      return sub ? call('history.read', { id: sub }) : get(id).source?.sessions || [];
+    case 'agents':
+      return get(id).agents;
+    case 'capture':
+    case 'transcript':
+      return call('agent.' + cmd, { id: sub });
+    case 'task':
+      if (sub === 'list') return get(id).tasks;
+      if (sub === 'add')
+        return call('task.add', {
+          title: rest.slice(1).join(' '),
+          detail: f.detail,
+          status: f.status,
+        }).tasks.at(-1);
+      if (sub === 'move' && status)
+        return call('task.edit', { id: key, status }).tasks.find((t) => t.id === key);
+      break;
+    case 'note':
+      return rest.length ? call('note.set', { text: rest.join(' ') }).note : get(id).note;
+    case 'decision':
+      return call('decision.add', { text: rest.join(' ') }).decisions.at(-1);
+    case 'search':
+      return call('search', { query: rest.join(' ') });
+    case 'context': {
+      const { name, folder, note, decisions, tasks, artifacts } = get(id);
+      return {
+        name,
+        folder,
+        note,
+        decisions: decisions.slice(-10),
+        tasks: tasks.filter((t) => t.status !== 'done'),
+        artifacts: artifacts.slice(-10),
+      };
+    }
+    case 'artifact':
+      if (sub === 'list') return get(id).artifacts;
+      if (sub === 'add' && key) return call('artifact.add', { path: key }).artifacts.at(-1);
+      break;
+    case 'review':
+    case 'ask':
+    case 'sketch': {
+      const e = process.env;
+      const agentId =
+        f.agent ||
+        get(id).agents.find(
+          (a) =>
+            a.blockId === e.REX_BLOCK &&
+            a.threadId === (a.tool === 'claude' ? e.CLAUDE_CODE_SESSION_ID : e.CODEX_THREAD_ID),
+        )?.id;
+      const { id: review, title } = call('review.start', {
+        agentId,
+        type: cmd,
+        [cmd === 'ask' ? 'question' : cmd === 'sketch' ? 'title' : 'path']: rest.join(' '),
+      }).reviews.at(-1);
+      if (f.open) return dashboard(review);
+      return {
+        id: review,
+        title,
+        workspace: id,
+        open: 'rws dashboard ' + id + ' --review ' + review + ' --open',
+      };
+    }
+  }
+  throw Error('Unknown command or missing arguments. Run rws help.');
+}
+try {
+  const result = await main();
+  if (result !== undefined)
+    console.log(
+      args.includes('--json')
+        ? JSON.stringify(result)
+        : typeof result === 'string'
+          ? result.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
+          : JSON.stringify(result, null, 2),
+    );
+} catch (e) {
+  console.error(args.includes('--json') ? JSON.stringify({ error: e.message }) : e.message);
+  process.exitCode = 1;
+}

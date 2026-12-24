@@ -1,0 +1,140 @@
+import { realpathSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import * as store from './store.mjs';
+import * as rex from '../rex/adapter.mjs';
+import * as reviews from './reviews.mjs';
+import { preview, migrate } from './import.mjs';
+import { browse, directory } from './folders.mjs';
+import { transcript } from './transcript.mjs';
+
+export function summary({ id, name, folder, archived, updatedAt, sessionId, tasks }) {
+  return {
+    id,
+    name,
+    folder,
+    archived,
+    updatedAt,
+    sessionId,
+    waiting: tasks.filter((t) => t.status === 'waiting').length,
+  };
+}
+
+export function register(input) {
+  const sessionId = rex.sessionForBlock(input.blockId);
+  const matches = store
+    .list()
+    .filter(
+      (w) => w.sessionId === sessionId && !w.archived && (!input.workspace || w.id === input.workspace),
+    );
+  if (!sessionId || matches.length !== 1) throw Error('No unique workspace for this session');
+  return store.update(matches[0].id, (w) => {
+    if (w.archived || w.sessionId !== sessionId) throw Error('Session changed');
+    const agent = rex.register(w, input);
+    w.agents = w.agents.filter((a) => a.blockId !== agent.blockId);
+    w.agents.push({ ...agent, registeredAt: Date.now() });
+  });
+}
+
+function open(id) {
+  return store.update(id, (w) => {
+    if (w.archived) throw Error('Restore this workspace first');
+    const { sessionId, hostId } = rex.open(w);
+    w.sessionId = sessionId;
+    w.hostId = hostId;
+  });
+}
+
+export function pasteReview(id, data, deliver = rex.deliver) {
+  return store.update(id, (w) => {
+    const r = w.reviews.find((x) => x.id === data.id);
+    if (!r || r.status !== 'ready' || r.revision !== data.revision || !r.feedback)
+      throw Error('Review changed. Refresh before pasting.');
+    const a = w.agents.find((x) => x.id === r.agentId);
+    if (
+      !a ||
+      !r.recipient ||
+      w.archived ||
+      a.sessionId !== w.sessionId ||
+      !['id', 'tool', 'threadId', 'pid', 'blockId', 'sessionId'].every(
+        (key) => a[key] != null && a[key] === r.recipient[key],
+      )
+    )
+      throw Error('Original agent unavailable. Copy feedback instead.');
+    if (!deliver(a, r.feedback)?.drafted) throw Error('Draft not confirmed. Check Rex.');
+    r.status = 'pasted';
+    r.updatedAt = Date.now();
+    r.revision++;
+  });
+}
+
+export function dispatch({ action, id, data = {} }) {
+  switch (action) {
+    case 'list':
+      return store.list().map(summary);
+    case 'create':
+      return store.create({ ...data, folder: directory(data.folder) });
+    case 'folder.list':
+      return browse(data.path);
+    case 'status':
+      return rex.status();
+    case 'import.preview':
+      return preview();
+    case 'import.copy':
+      return migrate(id, undefined, data.folder);
+    case 'get':
+      return store.get(id);
+    case 'search':
+      return store.search(id, data.query);
+    case 'rex.open':
+      return open(id);
+    case 'rex.browse':
+      return rex.openFileBlock(open(id));
+    case 'rex.view': {
+      if (!data.path) throw Error('Choose a project file');
+      return rex.openFileBlock(open(id), data.path);
+    }
+    case 'rex.launch': {
+      if (!['codex', 'claude'].includes(data.tool)) throw Error('Choose claude or codex');
+      const ws = open(id);
+      const launched = rex.launch(ws, data.tool);
+      return store.update(id, (w) => {
+        w.lastLaunch = { ...launched, at: Date.now() };
+      });
+    }
+    case 'history.read': {
+      const ws = store.get(id);
+      const a = ws.source?.sessions?.find((x) => x.session === data.id);
+      if (!a) throw Error('No matching imported session');
+      return transcript(ws, { tool: a.tool || 'claude', threadId: a.session });
+    }
+    case 'agent.capture':
+    case 'agent.transcript':
+    case 'agent.draft': {
+      const ws = store.get(id);
+      const a = ws.agents.find((a) => a.id === data.id);
+      if (!a) throw Error('Unknown agent');
+      if (action === 'agent.transcript') return transcript(ws, a);
+      if (ws.archived || !ws.sessionId || a.sessionId !== ws.sessionId) throw Error('Inactive agent');
+      return action === 'agent.capture' ? rex.capture(a) : rex.deliver(a, data.text);
+    }
+    case 'artifact.add': {
+      const w = store.get(id),
+        path = realpathSync(resolve(w.folder, data.path));
+      if (!path.startsWith(realpathSync(w.folder) + sep))
+        throw Error('Select a file inside this workspace');
+      return store.perform(id, action, { path, title: data.title });
+    }
+    case 'review.start': {
+      reviews.start(store.get(id), data);
+      return store.get(id);
+    }
+    case 'review.send':
+      return pasteReview(id, data);
+    case 'review.finish':
+    case 'review.save':
+    case 'review.reopen':
+      return reviews.change(store.get(id), action, data);
+    default:
+      return store.perform(id, action, data);
+  }
+}
