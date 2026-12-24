@@ -63,19 +63,54 @@ return function(node, root, preview)
     local name = text{title="Workspace name",value=folder:match("([^/]+)$") or "",confirm="Create workspace"}
     if name then return run("create",name,folder) end
   end
-  local function perform(action, ctx)
-    if action == "sidebar" then
-      local block = ctx and ctx.block_id or rex.block_id
-      if not block then
-        local view = assert(rex.session.view{})
-        for _,w in ipairs(view.windows) do
-          if w.window_id == view.active_window_id then block = w.focused_block_id end
+  -- Use the invoking session's native tab rows. No terminal or split is created.
+  local function sidebar()
+    local view = assert(rex.session.view{})
+    local mode = choose("Sidebar folders · " .. view.label,{
+      {id="show",title="Show or refresh folders",subtitle="Update this session’s tab names on all clients",icon="folder"},
+      {id="restore",title="Restore tab names",subtitle="Undo folder labels in this session"}
+    })
+    if not mode then return end
+    local tabs = {}
+    for _,w in ipairs(view.windows or {}) do
+      local tab = {id=w.window_id,label=w.label,panes={}}
+      if mode == "show" then
+        for _,layer in ipairs(w.layers or {}) do
+          for _,b in ipairs(layer.blocks or {}) do
+            if b.creator_name == "com.superlogical.terminal" and b.label ~= "RWS folders" then
+              local id = {session_id=view.session_id,block_id=b.block_id}
+              local proc = rex.block.call(b.creator_name,"process",id)
+              local fg = proc and proc.foreground
+              if fg and fg.cwd and fg.cwd ~= "" and not proc.last_exit then
+                local title = rex.block.call(b.creator_name,"title",id) or {}
+                local pane = {cwd=fg.cwd,home=proc.home,program=fg.name}
+                if not title.owner or title.owner.pid == fg.pid then pane.title=title.title end
+                if b.block_id == w.focused_block_id then table.insert(tab.panes,1,pane)
+                else table.insert(tab.panes,pane) end
+              end
+            end
+          end
         end
       end
-      if not block then error("Open a local tab first.",0) end
-      run("sidebar",block)
-      return
+      if mode == "restore" or #tab.panes > 0 then table.insert(tabs,tab) end
     end
+    if #tabs == 0 then return end
+    local res,err = rex.exec({node,root .. "/rex/labels.mjs"},
+      {stdin=rex.json.encode({mode=mode,tabs=tabs}),timeout=10})
+    if not res then error(err,0) end
+    if not res.ok then error(res.stderr,0) end
+    local changes = rex.json.decode(res.stdout)
+    local latest = assert(rex.session.view{session_id=view.session_id})
+    for _,w in ipairs(latest.windows or {}) do
+      for _,change in ipairs(changes) do
+        if w.window_id == change.id and w.label == change.expected then
+          assert(rex.session.set_window_label{session_id=view.session_id,window_id=w.window_id,label=change.label})
+        end
+      end
+    end
+  end
+  local function perform(action)
+    if action == "sidebar" then return sidebar() end
     if action == "tabs" then
       while true do
         local tabs = run("tabs")
@@ -113,11 +148,11 @@ return function(node, root, preview)
   local function install(action, title)
     rex.action{
       name="rws_" .. action, title="RWS · " .. title,
-      run=function(ctx) perform(action,ctx) end
+      run=function() perform(action) end
     }
   end
   install("tabs","Tabs by folder…")
-  install("sidebar","Show folders on left")
+  install("sidebar","Sidebar folders…")
   install("new","New workspace…")
   install("open","Open workspace…")
   install("panel","Open terminal panel…")

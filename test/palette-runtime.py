@@ -144,12 +144,19 @@ def dry_run(home):
             assert panel in invoke("panel",name)[1]
         assert len(json.loads(rex("block","ls","-s",sid,"--json"))["blocks"])==2
         shell = next(b for b in blocks if b != panel)
-        assert invoke("sidebar",anchor=shell["block_id"]) is None
-        current = json.loads(rex("block","ls","-s",sid,"--json"))["blocks"]
-        folders = next(b for b in current if b["label"]=="RWS folders")
-        visible(folders,"This Mac")
-        assert invoke("sidebar",anchor=shell["block_id"]) is None
-        assert len(json.loads(rex("block","ls","-s",sid,"--json"))["blocks"])==3
+        def current_tab():
+            return json.loads(rex("session","inspect",sid,"--json"))["windows"][0]
+        original = current_tab()
+        assert invoke("sidebar",False,anchor=shell["block_id"]) is None
+        assert current_tab() == original
+        for _ in range(2):
+            assert invoke("sidebar","Show or refresh folders",anchor=shell["block_id"]) is None
+            tab = current_tab()
+            assert tab["label"] == "~/Projects/Example repo  ·  Terminal",tab["label"]
+            assert tab["layers"] == original["layers"]
+            assert tab["focused_block_id"] == original["focused_block_id"]
+        assert invoke("sidebar","Restore tab names",anchor=shell["block_id"]) is None
+        assert current_tab() == original
         assert invoke("tabs","Refresh folders",False) is None
         assert invoke("tabs","RWS panel")[0] == sid
         view = json.loads(rex("session","inspect",sid,"--json"))
@@ -157,7 +164,6 @@ def dry_run(home):
         listing = json.loads(output(NODE,cli,"tabs","--json"))
         assert any(f["path"]==str(project) for f in listing[0]["folders"])
         assert all(p["title"]!="RWS folders" for f in listing[0]["folders"] for p in f["panes"])
-        rex("send-key","-s",sid,"-b",folders["block_id"],"q")
         native = "com.superlogical.fs.browser" in rex("block","types","--json")
         assert invoke("viewer",name,"docs","↑  Up to Example repo","Enter file path…",False,False) is None
         file_answers = ["docs","Read me.md"]

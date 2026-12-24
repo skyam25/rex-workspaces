@@ -434,38 +434,3 @@ export function openFileBlock(ws, relativePath = null) {
   const created = call(['block', 'new', '-s', sessionId, '--json', flavor, '-'], options);
   return { sessionId, blockId: fullId(created.block_ids?.[0], 'block'), flavor };
 }
-
-// A global pane list needs no saved workspace. Only split the invoking local tab.
-export function showFolders(blockId) {
-  const { sessionId, hostId } = inspect(blockId);
-  if (hostId !== server().hostId) throw Error('Open a local terminal first.');
-  const { blocks } = call(['block', 'ls', '-s', sessionId, '--json']);
-  const windowId = fullId(blocks.find((b) => b.block_id === blockId)?.window_id, 'window');
-  const existing = blocks.find((b) => b.window_id === windowId && b.label === 'RWS folders');
-  if (existing) {
-    call(['focus', '-s', sessionId, fullId(existing.block_id, 'block')]);
-    return { sessionId, windowId, blockId: existing.block_id };
-  }
-  const made = call([
-    'split',
-    '-s',
-    sessionId,
-    '-w',
-    windowId,
-    '-b',
-    blockId,
-    '--split=left',
-    '--ratio',
-    '32',
-    '--focus=false',
-    '--label',
-    'RWS folders',
-    '--json',
-    '--shell=none',
-    '--',
-    process.execPath,
-    fileURLToPath(new URL('../bin/rws', import.meta.url)),
-    'tabs',
-  ]);
-  return selectBlock({ sessionId }, made.block_ids[0]);
-}

@@ -39,10 +39,10 @@ For Claude and Codex session tracking, run `node integrations/setup.mjs` to prin
 
 After installing the palette, press **⌘⇧P** in a local Rex terminal.
 
-- **RWS · Show folders on left** opens a live panel grouped by host and working folder. Press **r** to refresh and **q** to close it.
+- **RWS · Sidebar folders…** puts working folders first in the existing sidebar tab names for this session. Choose **Show or refresh folders** after changing directories or **Restore tab names** to undo.
 - **RWS · Tabs by folder…** lets you filter panes and jump to a tab without registering a workspace first.
 
-Both commands read pane metadata from local and configured remote Rex hosts. Run `rws tabs --json` for a snapshot. [Folder navigator details](docs/REX.md#find-a-tab-by-working-folder)
+The sidebar uses the selected session. The tab picker reads local and configured remote Rex hosts. Run `rws tabs --json` for a snapshot. [Folder navigator details](docs/REX.md#find-a-tab-by-working-folder)
 
 ## CLI
 

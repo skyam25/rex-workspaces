@@ -8,12 +8,10 @@ import {
   openFileBlock,
   selectBlock,
   showPanel,
-  showFolders,
   supportsFileBlock,
 } from '../rex/adapter.mjs';
 
 function run(action, id, arg) {
-  if (action === 'sidebar') return showFolders(id);
   if (action === 'tabs' || action === 'jump') {
     return import('../rex/tabs.mjs').then(async ({ snapshot, pickerRows, focus }) =>
       action === 'tabs' ? pickerRows(await snapshot()) : focus(JSON.parse(id)),
