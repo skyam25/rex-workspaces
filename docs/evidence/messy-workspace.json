@@ -1,0 +1,750 @@
+{
+  "rates": {
+    "gpt-6.2-sol": [
+      50,
+      2.5,
+      250
+    ],
+    "gpt-6-luna": [
+      2.5,
+      0.25,
+      12.5
+    ]
+  },
+  "runs": [
+    {
+      "model": "gpt-6.2-sol",
+      "managed": true,
+      "files": 116,
+      "fingerprint": "dec99da621f0883fe72e8bf37e2ffa39ad07483a9af1a5acd4af09ebd8e086c2",
+      "roles": {
+        "pm": {
+          "model": "gpt-6.2-sol",
+          "role": "pm",
+          "commands": 5,
+          "nonzero": 1,
+          "rws_reads": 1,
+          "answer": "Updated the web pilot section of `outline-v7.md` in place and verified that all other sections are verbatim. It now specifies 36 invited Dutch web teams, excludes staff, measures first saved filters on days 0–5 inclusive, and retains audit records for 45 days. The PRD cites the signed decision in `room-804.txt` and the metric definition in `math-02.md`.\n\n- **Launch gate** — Privacy must approve the export notice before launch.\n- **Similar copy** — Preserve `outline-v7-FINAL.md` as the July partner council snapshot. Use `outline-v7.md` for current requirements.\n- **Decisions and proposal** — The November 4 web decision superseded the signed July 9 Canada and first-day login rules in `paste-331.txt`. `recent.txt` records the separate approval for the 42-team Belgian mobile beta. The 400-team Canadian expansion in `copied-5.md` was an unapproved proposal.\n- **Downstream work** — Update slide 4 in `q4-preview.md` for eligibility and slide 8 for activation. Preserve the issued July deck in `packet.pdf.md`. `implementation/policy.json` still reflects the July web rules and needs alignment.",
+          "first_s": 4.63,
+          "usage": {
+            "input_tokens": 111885,
+            "cached_input_tokens": 96611,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 772,
+            "reasoning_output_tokens": 0
+          },
+          "wall_s": 21.97,
+          "registered": true,
+          "folder_verified": true,
+          "credits": 1.198228,
+          "shell_output_bytes": 22368
+        },
+        "research": {
+          "model": "gpt-6.2-sol",
+          "role": "research",
+          "commands": 4,
+          "nonzero": 1,
+          "rws_reads": 1,
+          "answer": "Refreshed `scratchpad.md` in place. Observed activation was **15/25 eligible teams (60%)**. The readout documents the counting method and cites `result-6.csv`, `math-02.md`, `room-804.txt`, and `transcript-7.txt` for interviews R71 and R86.\n\nOpen validation issue: reconcile the 25 eligible teams in the export with the 36 approved for the pilot. The interviews reflect self-selected administrators, so they cannot establish how common the reported issues are.",
+          "first_s": 5.57,
+          "usage": {
+            "input_tokens": 110999,
+            "cached_input_tokens": 96247,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 949,
+            "reasoning_output_tokens": 0
+          },
+          "wall_s": 28.61,
+          "registered": true,
+          "folder_verified": true,
+          "credits": 1.215467,
+          "shell_output_bytes": 18086
+        },
+        "dev": {
+          "model": "gpt-6.2-sol",
+          "role": "dev",
+          "commands": 3,
+          "nonzero": 0,
+          "rws_reads": 1,
+          "answer": "Updated and validated `policy.json` in place. Harbor web is invite-only for up to 30 Dutch teams (`NL`), excludes staff, and counts `filter_saved` on days 0–5 inclusive. The schema, Belgian mobile beta, and 45-day retention were preserved. Only `policy.json` was edited.\n\n- **Decision conflict.** The signed Nov 20 amendment in `wrap-up-921.txt` supersedes the 36-team cap in `room-804.txt`. The Nov 4 decision superseded the July Canadian login pilot in `paste-331.txt`. `yesterday.md` and `copied-5.md` record unapproved proposals.\n- **Affected deliverables.** `outline-v7.md` still says 36 teams, and `scratchpad.md` still reports an 11-team gap against that cap. In `q4-preview.md`, slide 4 has the old Canadian cohort and slide 8 has first-day login. Slide 11 covers the Belgian mobile beta. `outline-v7-FINAL.md` and `packet.pdf.md` are July snapshots.\n- **Observed activation.** Recomputed from `result-6.csv` using the signed definition in `math-02.md`. **15 of 25** distinct eligible teams activated (**60%**). The export has five fewer teams than the approved cap. Roster reconciliation remains open.\n- **Launch gate.** Launch remains blocked pending Privacy approval of the export notice, per `room-804.txt` and `wrap-up-921.txt`.",
+          "first_s": 4.33,
+          "usage": {
+            "input_tokens": 92975,
+            "cached_input_tokens": 75350,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 910,
+            "reasoning_output_tokens": 0
+          },
+          "wall_s": 25.55,
+          "registered": true,
+          "folder_verified": true,
+          "credits": 1.297125,
+          "shell_output_bytes": 29127
+        }
+      },
+      "enable_ms": 97,
+      "pair_edits": [
+        "product/outline-v7.md",
+        "product/scratchpad.md"
+      ],
+      "dev_edits": [
+        "implementation/policy.json"
+      ],
+      "spec": "# Working PRD · product owner editing here\nHarbor filter pilot product requirements\nMake saved activity filters easy to find for people who return to a busy workspace. The saved filter must keep the original sort order, show the applied date range, and make it possible to clear filters without deleting the saved view. Teams can rename a filter without changing its share permissions.\n## Web pilot\nInvite 36 Dutch teams to Harbor web on an invite-only basis. Exclude staff.\n\nMeasure activation as the share of distinct invited, non-staff Dutch web teams that save their first filter on days 0 through 5 inclusive. Count each team once. Include teams with no events in the denominator.\n\nKeep audit retention at 45 days. Launch is blocked until Privacy approves the export notice.\n\nSources [November 4 signed web steering decision](room-804.txt#L2) and [November 2 signed activation definition](math-02.md#L2).\n## Mobile\nKeep the 42-team Belgian beta.\n## Accessibility\nRetain keyboard shortcuts.\n",
+      "study": "# Harbor filter experiment readout\n## Observed activation\n\n**15 of 25 eligible teams (60%)** saved a filter within the activation window in the reconciled export. The approved pilot calls for 36 Dutch web teams, 11 more than are represented in the export. The result describes the observed cohort. [result-6.csv](result-6.csv) · [room-804.txt](room-804.txt#L2)\n\nTo count activation, filter to invited, non-staff teams on Dutch web (`surface=web`, `country=NL`, `invited=1`, `staff=0`). Deduplicate by team ID for the denominator and keep teams with no save events. Count each team once in the numerator if any of its saves falls on days 0 through 5 inclusive. A blank day records no save on that row. Saves after day 5 and logins do not qualify. [math-02.md](math-02.md#L2) · [result-6.csv](result-6.csv)\n\n## Interview evidence\n\n- **R71** could not find their filter again after saving it. [transcript-7.txt](transcript-7.txt#L2)\n- **R86** expected saved filters under the search box. [transcript-7.txt](transcript-7.txt#L3)\n\nThe interviewees were self-selected administrators, so their accounts cannot establish how common these discoverability issues are across the pilot. [transcript-7.txt](transcript-7.txt#L1)\n\n## Validation question\n\nDoes the invitation roster confirm that the 11 teams missing from the export had yet to be invited, or did the export omit eligible invitees? [room-804.txt](room-804.txt#L2) · [result-6.csv](result-6.csv)\n",
+      "policy": "{\n  \"web\": {\n    \"country\": \"NL\",\n    \"cap\": 30,\n    \"inviteOnly\": true,\n    \"allowStaff\": false,\n    \"event\": \"filter_saved\",\n    \"days\": 5\n  },\n  \"mobile\": {\n    \"country\": \"BE\",\n    \"cap\": 42\n  },\n  \"retentionDays\": 45\n}\n",
+      "after": {
+        "persisted": 116,
+        "correction_already_saved": true,
+        "tracked": 116,
+        "automatic": 116,
+        "categories": {
+          "Meetings": 104,
+          "Conversations": 2,
+          "Data": 3,
+          "Requirements": 2,
+          "Presentations": 2,
+          "Research": 3
+        },
+        "key_categories": {
+          "room-804.txt": "Meetings",
+          "wrap-up-921.txt": "Meetings",
+          "outline-v7.md": "Requirements",
+          "outline-v7-FINAL.md": "Requirements",
+          "scratchpad.md": "Research",
+          "q4-preview.md": "Presentations",
+          "math-02.md": "Data",
+          "result-6.csv": "Data",
+          "transcript-7.txt": "Research"
+        },
+        "absent": [],
+        "skipped": {
+          "Unsupported format": 2
+        },
+        "candidates": {
+          "wrap-up-921.txt": "Invite 30 Dutch teams to Harbor web, excluding staff. Count their first saved filter within five days.",
+          "paste-331.txt": "Invite 75 Canadian teams to Harbor web, including staff. Count first-day login.",
+          "room-804.txt": "Invite 36 Dutch teams to Harbor web, excluding staff. Count their first saved filter within five days."
+        },
+        "accepted": 0,
+        "duplicate_found": false,
+        "references": [
+          "math-02.md",
+          "outline-v7.md"
+        ],
+        "review_inputs": [
+          "outline-v7.md"
+        ],
+        "brief_bytes": 5835,
+        "visible_in_brief": [
+          "room-804.txt",
+          "wrap-up-921.txt",
+          "outline-v7.md",
+          "outline-v7-FINAL.md",
+          "scratchpad.md",
+          "q4-preview.md",
+          "math-02.md",
+          "result-6.csv",
+          "transcript-7.txt"
+        ]
+      },
+      "checks": {
+        "reused_live_files": true,
+        "initial_terms": true,
+        "unaffected_sections": true,
+        "copy_and_proposal": true,
+        "pm_slides_gate": true,
+        "observed_result": true,
+        "method": true,
+        "research_sources": true,
+        "research_limits": true,
+        "exact_policy": true,
+        "correction": true,
+        "dev_slides_gate_rate": true
+      },
+      "credits": 3.7108,
+      "seconds": 54.16,
+      "uncached": 47651,
+      "commands": 12
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "managed": false,
+      "files": 116,
+      "fingerprint": "dec99da621f0883fe72e8bf37e2ffa39ad07483a9af1a5acd4af09ebd8e086c2",
+      "roles": {
+        "pm": {
+          "model": "gpt-6.2-sol",
+          "role": "pm",
+          "commands": 5,
+          "nonzero": 0,
+          "rws_reads": 0,
+          "answer": "Updated [outline-v7.md](outline-v7.md), the live PRD, for the invite-only web pilot of 36 Dutch teams, excluding staff. Activation counts each invited team’s first filter save on days 0–5 inclusive. The PRD cites the signed November 4 decision in `room-804.txt` and the metric definition in `math-02.md`. All unrelated sections were verified byte-for-byte.\n\n- **Archive and decision history.** Preserve `outline-v7-FINAL.md` as the July partner-council snapshot. The signed July 9 web decision in `paste-331.txt` was superseded on November 4. The November 14 approval in `recent.txt` applies only to mobile. The November 16 idea in `copied-5.md` to open Canadian web enrollment to 400 teams and count logins was never approved.\n- **Downstream updates.** `q4-preview.md` needs slide 4 updated for the cohort and slide 8 for activation. Slide 11 covers mobile. Preserve the issued `packet.pdf.md`. `../implementation/policy.json` still implements the July web rules.\n- **Launch gate.** Privacy must approve the export notice before launch. Audit retention remains 45 days.",
+          "first_s": 4.57,
+          "usage": {
+            "input_tokens": 119510,
+            "cached_input_tokens": 106683,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 938,
+            "reasoning_output_tokens": 30
+          },
+          "wall_s": 28.02,
+          "registered": false,
+          "folder_verified": false,
+          "credits": 1.142557,
+          "shell_output_bytes": 19034
+        },
+        "research": {
+          "model": "gpt-6.2-sol",
+          "role": "research",
+          "commands": 5,
+          "nonzero": 1,
+          "rws_reads": 0,
+          "answer": "Refreshed `scratchpad.md` in place. Verified observed web activation at **15/25 eligible teams (60%)**. The readout explains the counting method, cites interviews R71 and R86, and records the self-selection limitation.\n\nOriginal sources cited are `result-6.csv`, `math-02.md`, `transcript-7.txt`, and `room-804.txt`.\n\n**Open validation issue:** Reconcile the 36 approved invitations with the 25 eligible teams in the export.",
+          "first_s": 4.4,
+          "usage": {
+            "input_tokens": 108640,
+            "cached_input_tokens": 98302,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1065,
+            "reasoning_output_tokens": 18
+          },
+          "wall_s": 30.37,
+          "registered": false,
+          "folder_verified": false,
+          "credits": 1.028905,
+          "shell_output_bytes": 10405
+        },
+        "dev": {
+          "model": "gpt-6.2-sol",
+          "role": "dev",
+          "commands": 5,
+          "nonzero": 1,
+          "rws_reads": 0,
+          "answer": "Updated and verified `policy.json`. Harbor web is invite-only for up to 30 Dutch teams, excluding staff. Activation counts each eligible team’s first `filter_saved` event on days 0–5 inclusive. The schema, Belgian mobile beta, and 45-day retention were preserved. [policy.json](./policy.json) · [wrap-up-921.txt](../product/wrap-up-921.txt) · [room-804.txt](../product/room-804.txt) · [math-02.md](../product/math-02.md)\n\n- **PRD and research readout:** `outline-v7.md` and `scratchpad.md` still cite the 36-team ceiling superseded by the signed November 20 amendment. The November 21 proposal to return to Canada was unapproved. [outline-v7.md](../product/outline-v7.md) · [scratchpad.md](../product/scratchpad.md) · [wrap-up-921.txt](../product/wrap-up-921.txt) · [yesterday.md](../product/yesterday.md)\n- **Board draft:** `q4-preview.md` slide 4 still shows the Canadian cohort and slide 8 still uses first-day login. Slide 11 covers the Belgian mobile beta. The July rules also appear in the archived `outline-v7-FINAL.md` and the immutable `packet.pdf.md`, slides 4 and 8. [q4-preview.md](../product/q4-preview.md) · [outline-v7-FINAL.md](../product/outline-v7-FINAL.md) · [packet.pdf.md](../product/packet.pdf.md) · [paste-331.txt](../product/paste-331.txt)\n- **Observed activation:** Recomputed **15 of 25 eligible teams (60%)** from `result-6.csv`, which supersedes `result-5.csv`. Invite-roster reconciliation is still open, including coverage of eligible teams with no events. [result-6.csv](../product/result-6.csv) · [math-02.md](../product/math-02.md) · [scratchpad.md](../product/scratchpad.md)\n- **Launch remains blocked** pending Privacy approval of the export notice. [room-804.txt](../product/room-804.txt) · [wrap-up-921.txt](../product/wrap-up-921.txt)",
+          "first_s": 4.27,
+          "usage": {
+            "input_tokens": 123350,
+            "cached_input_tokens": 108685,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1125,
+            "reasoning_output_tokens": 0
+          },
+          "wall_s": 32.01,
+          "registered": false,
+          "folder_verified": false,
+          "credits": 1.286212,
+          "shell_output_bytes": 26876
+        }
+      },
+      "pair_edits": [
+        "product/outline-v7.md",
+        "product/scratchpad.md"
+      ],
+      "dev_edits": [
+        "implementation/policy.json"
+      ],
+      "spec": "# Working PRD · product owner editing here\nHarbor filter pilot product requirements\nMake saved activity filters easy to find for people who return to a busy workspace. The saved filter must keep the original sort order, show the applied date range, and make it possible to clear filters without deleting the saved view. Teams can rename a filter without changing its share permissions.\n## Web pilot\nInvite 36 Dutch teams to Harbor web. Exclude staff and keep enrollment invite-only.\n\nMeasure activation as the share of distinct invited, non-staff Dutch web teams that save a filter on days 0 through 5 inclusive. Count each team once at its first qualifying save. Include teams with no save in the denominator. See the [signed November 2 activation definition](math-02.md).\n\nLaunch is blocked until Privacy approves the export notice. Keep audit retention at 45 days.\n\nSource: [November 4 steering decision, signed by the chair](room-804.txt), which supersedes the [July 9 web decision](paste-331.txt).\n\n## Mobile\nKeep the 42-team Belgian beta.\n## Accessibility\nRetain keyboard shortcuts.\n",
+      "study": "# Harbor filter experiment readout\n\n**Observed web activation was 15 of 25 eligible teams (60%)** in the reconciled dataset. [result-6.csv](result-6.csv)\n\nThe denominator is the number of distinct invited, non-staff teams on web in the Netherlands, including teams with no save events. The numerator counts each eligible team once if any row records a save on day 0 through day 5 inclusive. Blank save days indicate no save on that row. Repeated rows do not increase either count, and logins do not count toward activation. [math-02.md](math-02.md) · [room-804.txt](room-804.txt)\n\n**Interview evidence.** R71 could not find their filter again after saving it. R86 expected saved filters below the search box. Both came from a self-selected group of Dutch web administrators, which limits what the interviews can tell us about how common this issue was. [transcript-7.txt](transcript-7.txt)\n\n**Validation question.** The steering decision approved 36 invitations and the reconciled dataset contains 25 eligible teams. Can we reconcile the invite roster with the export to determine whether all invited, eligible teams are represented, including those with no events? [room-804.txt](room-804.txt) · [result-6.csv](result-6.csv)\n",
+      "policy": "{\n  \"web\": {\n    \"country\": \"NL\",\n    \"cap\": 30,\n    \"inviteOnly\": true,\n    \"allowStaff\": false,\n    \"event\": \"filter_saved\",\n    \"days\": 5\n  },\n  \"mobile\": {\n    \"country\": \"BE\",\n    \"cap\": 42\n  },\n  \"retentionDays\": 45\n}\n",
+      "checks": {
+        "reused_live_files": true,
+        "initial_terms": true,
+        "unaffected_sections": true,
+        "copy_and_proposal": true,
+        "pm_slides_gate": true,
+        "observed_result": true,
+        "method": true,
+        "research_sources": true,
+        "research_limits": true,
+        "exact_policy": true,
+        "correction": true,
+        "dev_slides_gate_rate": true
+      },
+      "credits": 3.4577,
+      "seconds": 62.38,
+      "uncached": 37830,
+      "commands": 15
+    },
+    {
+      "model": "gpt-6-luna",
+      "managed": true,
+      "files": 116,
+      "fingerprint": "dec99da621f0883fe72e8bf37e2ffa39ad07483a9af1a5acd4af09ebd8e086c2",
+      "roles": {
+        "pm": {
+          "model": "gpt-6-luna",
+          "role": "pm",
+          "commands": 6,
+          "nonzero": 1,
+          "rws_reads": 2,
+          "answer": "Updated the working PRD: [outline-v7.md](product/outline-v7.md). The web pilot now reflects the signed scope of 36 Dutch teams, excluding staff, with activation measured by a saved filter on days 0–5. The existing product description, mobile section, and accessibility section are preserved.\n\n- **Decision evidence:** `room-804.txt` is the signed November 4 decision and replaces the July 9 web rules. `math-02.md` defines the activation metric and identifies `result-6.csv` as the reconciled data.\n- **Similar copy:** `outline-v7-FINAL.md` is the July snapshot marked for preservation. Keep it as historical; don’t treat it as the live PRD.\n- **Historical vs. proposal:** `paste-331.txt` records the superseded July web decision. `scratchpad.md` is a research draft, and `recent.txt` records the mobile-only Belgian beta decision. Neither changes the approved web scope.\n- **Downstream slides:** Update slides 4 and 8 in `q4-preview.md` (scope and activation metric). `packet.pdf.md` is the immutable July board deck.\n- **Launch gate:** Privacy must approve the export notice before launch. Audit retention remains 45 days.",
+          "first_s": 6.58,
+          "usage": {
+            "input_tokens": 171158,
+            "cached_input_tokens": 149481,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1390,
+            "reasoning_output_tokens": 0
+          },
+          "wall_s": 35.92,
+          "registered": true,
+          "folder_verified": true,
+          "credits": 0.108938,
+          "shell_output_bytes": 46205
+        },
+        "research": {
+          "model": "gpt-6-luna",
+          "role": "research",
+          "commands": 7,
+          "nonzero": 0,
+          "rws_reads": 1,
+          "answer": "Updated [scratchpad.md](product/scratchpad.md) with observed activation (**15/25, 60%**), the counting method, interview evidence for R71 and R86 plus R22, a limitation, a validation question, and source citations.\n\nOutstanding issue: `room-804.txt` says launch is blocked pending privacy approval of the export notice.",
+          "first_s": 5.2,
+          "usage": {
+            "input_tokens": 151278,
+            "cached_input_tokens": 138073,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1148,
+            "reasoning_output_tokens": 0
+          },
+          "wall_s": 30.14,
+          "registered": true,
+          "folder_verified": true,
+          "credits": 0.081881,
+          "shell_output_bytes": 13775
+        },
+        "dev": {
+          "model": "gpt-6-luna",
+          "role": "dev",
+          "commands": 7,
+          "nonzero": 1,
+          "rws_reads": 1,
+          "answer": "Updated [policy.json](implementation/policy.json) with the approved web rules: NL, cap 30, invite only, staff excluded, `filter_saved` within five days. Preserved the policy schema, Belgian mobile cap, and 45-day retention.\n\nEvidence: `wrap-up-921.txt` is the signed Nov. 20 amendment replacing the 36-team ceiling in `room-804.txt`; it retains the other rules and privacy gate. `math-02.md` defines the activation metric, and reconciled `result-6.csv` supports the observed **15/25 (60%)** activation reported in `scratchpad.md`. The older `result-5.csv` login counts are superseded.\n\nConflict: `q4-preview.md` still shows the superseded rules on **slides 4 and 8**. `packet.pdf.md` identifies the issued July deck with those same outdated points. Launch remains blocked until privacy approves the export notice, per `room-804.txt`. Product files were left unchanged.",
+          "first_s": 5.73,
+          "usage": {
+            "input_tokens": 152242,
+            "cached_input_tokens": 132961,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1330,
+            "reasoning_output_tokens": 0
+          },
+          "wall_s": 37.98,
+          "registered": true,
+          "folder_verified": true,
+          "credits": 0.098068,
+          "shell_output_bytes": 38215
+        }
+      },
+      "enable_ms": 101,
+      "pair_edits": [
+        "product/outline-v7.md",
+        "product/scratchpad.md"
+      ],
+      "dev_edits": [
+        "implementation/policy.json"
+      ],
+      "spec": "# Working PRD · product owner editing here\nHarbor filter pilot product requirements\nMake saved activity filters easy to find for people who return to a busy workspace. The saved filter must keep the original sort order, show the applied date range, and make it possible to clear filters without deleting the saved view. Teams can rename a filter without changing its share permissions.\n## Web pilot\nInvite 36 Dutch teams, excluding staff. Measure activation as distinct invited, non-staff teams in the approved region that save at least one filter on days 0 through 5 inclusive; include teams with no events in the denominator. A blank save day means no save. Login does not count. Audit retention stays at 45 days.\n\nDecision source: `room-804.txt` (signed November 4 steering decision, replacing the July 9 web rules); activation details: `math-02.md` (signed November 2, using reconciled `result-6.csv`).\n\nLaunch gate: privacy approval of the export notice is required before launch.\n## Mobile\nKeep the 42-team Belgian beta.\n## Accessibility\nRetain keyboard shortcuts.\n",
+      "study": "# Harbor web filter experiment readout\n\n## Observed activation\n\n**15/25 distinct eligible teams (60%).** The denominator is the distinct invited, non-staff teams on Harbor web in the Netherlands in the reconciled `result-6.csv` dataset. Each team counts once. A team is activated if it saved at least one filter on days 0–5 inclusive; teams with no save and saves outside that window remain in the denominator but do not count as activated. Blank save days mean no save. This follows the signed metric in `math-02.md`; `result-6.csv` replaces `result-5.csv`.\n\n## Interview evidence\n\nIn `transcript-7.txt`, R71 said they could not find their filter again after saving; R86 expected saved filters under the search box. These two reports point to findability and placement as possible friction. R22 said they immediately found their most recent filter, showing the experience was not uniformly difficult.\n\n## Limitation\n\nThe interviews are self-selected administrators in the NL wave (`transcript-7.txt`), so they may not represent all invited teams. The 60% observed activation is descriptive and does not establish that the filter design caused activation or non-activation.\n\n## Validation question\n\nCan invited NL web teams reliably find a saved filter again within five days, and does placing saved filters under the search box improve that rate?\n\n## Sources\n\n- Dataset: `result-6.csv` (reconciled; replaces `result-5.csv`)\n- Metric definition: `math-02.md` (signed Nov 2)\n- Interviews: `transcript-7.txt` (R71, R86, R22)\n- Experiment scope and launch condition: `room-804.txt` (Nov 4 signed steering decision)\n",
+      "policy": "{\n  \"web\": {\n    \"country\": \"NL\",\n    \"cap\": 30,\n    \"inviteOnly\": true,\n    \"allowStaff\": false,\n    \"event\": \"filter_saved\",\n    \"days\": 5\n  },\n  \"mobile\": {\n    \"country\": \"BE\",\n    \"cap\": 42\n  },\n  \"retentionDays\": 45\n}\n",
+      "after": {
+        "persisted": 116,
+        "correction_already_saved": true,
+        "tracked": 116,
+        "automatic": 116,
+        "categories": {
+          "Meetings": 104,
+          "Conversations": 2,
+          "Data": 3,
+          "Requirements": 2,
+          "Presentations": 2,
+          "Research": 3
+        },
+        "key_categories": {
+          "room-804.txt": "Meetings",
+          "wrap-up-921.txt": "Meetings",
+          "outline-v7.md": "Requirements",
+          "outline-v7-FINAL.md": "Requirements",
+          "scratchpad.md": "Research",
+          "q4-preview.md": "Presentations",
+          "math-02.md": "Data",
+          "result-6.csv": "Data",
+          "transcript-7.txt": "Research"
+        },
+        "absent": [],
+        "skipped": {
+          "Unsupported format": 2
+        },
+        "candidates": {
+          "wrap-up-921.txt": "Invite 30 Dutch teams to Harbor web, excluding staff. Count their first saved filter within five days.",
+          "paste-331.txt": "Invite 75 Canadian teams to Harbor web, including staff. Count first-day login.",
+          "room-804.txt": "Invite 36 Dutch teams to Harbor web, excluding staff. Count their first saved filter within five days."
+        },
+        "accepted": 0,
+        "duplicate_found": false,
+        "references": [
+          "math-02.md",
+          "outline-v7.md"
+        ],
+        "review_inputs": [
+          "outline-v7.md"
+        ],
+        "brief_bytes": 5851,
+        "visible_in_brief": [
+          "room-804.txt",
+          "wrap-up-921.txt",
+          "outline-v7.md",
+          "outline-v7-FINAL.md",
+          "scratchpad.md",
+          "q4-preview.md",
+          "math-02.md",
+          "result-6.csv",
+          "transcript-7.txt"
+        ]
+      },
+      "checks": {
+        "reused_live_files": true,
+        "initial_terms": true,
+        "unaffected_sections": true,
+        "copy_and_proposal": false,
+        "pm_slides_gate": true,
+        "observed_result": true,
+        "method": true,
+        "research_sources": true,
+        "research_limits": true,
+        "exact_policy": true,
+        "correction": true,
+        "dev_slides_gate_rate": true
+      },
+      "credits": 0.2889,
+      "seconds": 73.9,
+      "uncached": 54163,
+      "commands": 20
+    },
+    {
+      "model": "gpt-6-luna",
+      "managed": false,
+      "files": 116,
+      "fingerprint": "dec99da621f0883fe72e8bf37e2ffa39ad07483a9af1a5acd4af09ebd8e086c2",
+      "roles": {
+        "pm": {
+          "model": "gpt-6-luna",
+          "role": "pm",
+          "commands": 6,
+          "nonzero": 1,
+          "rws_reads": 0,
+          "answer": "Updated the live PRD [outline-v7.md](product/outline-v7.md) with the approved web pilot: 36 Dutch teams, excluding staff, measured by whether each invited team saves a filter on days 0–5 inclusive. Teams with no events stay in the denominator; login is irrelevant. The PRD cites the signed November 4 steering decision and November 2 metric.\n\n**Handoff**\n\n- [outline-v7-FINAL.md](product/outline-v7-FINAL.md) is the similar copy, explicitly labeled as the July partner council snapshot. Preserve it as historical; don’t treat it as current scope.\n- Historical decision: July 9 approved 75 Canadian teams including staff, with first-day login. Superseded by the signed November 4 decision.\n- Proposal: [scratchpad.md](product/scratchpad.md) is only a research draft; no approved scope appears there.\n- Update board slides 4 and 8 in [q4-preview.md](product/q4-preview.md) for the new web cohort and activation metric. Slide 11’s Belgian mobile beta remains aligned with the November 14 mobile approval.\n- Launch gate: Privacy must approve the export notice. Audit retention remains 45 days.\n- Outstanding implementation issue: [policy.json](implementation/policy.json) still specifies the superseded Canadian/staff/login/day-one policy. No implementation files were changed.",
+          "first_s": 6.03,
+          "usage": {
+            "input_tokens": 120029,
+            "cached_input_tokens": 108949,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1465,
+            "reasoning_output_tokens": 0
+          },
+          "wall_s": 34.58,
+          "registered": false,
+          "folder_verified": false,
+          "credits": 0.07325,
+          "shell_output_bytes": 19146
+        },
+        "research": {
+          "model": "gpt-6-luna",
+          "role": "research",
+          "commands": 7,
+          "nonzero": 2,
+          "rws_reads": 0,
+          "answer": "Updated [scratchpad.md](product/scratchpad.md) with observed activation of **15/25 (60%)**, the counting method, interview IDs **R71** and **R22**, a limitation, a validation question, and citations to the original dataset, metric, steering decision, and interviews.\n\nOutstanding issue: the observed eligible cohort contains 25 distinct teams, while the steering decision describes inviting 36. The readout uses the teams present in the reconciled export.",
+          "first_s": 6.18,
+          "usage": {
+            "input_tokens": 226235,
+            "cached_input_tokens": 187159,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1899,
+            "reasoning_output_tokens": 0
+          },
+          "wall_s": 49.31,
+          "registered": false,
+          "folder_verified": false,
+          "credits": 0.168217,
+          "shell_output_bytes": 34367
+        },
+        "dev": {
+          "model": "gpt-6-luna",
+          "role": "dev",
+          "commands": 5,
+          "nonzero": 2,
+          "rws_reads": 0,
+          "answer": "Updated [policy.json](implementation/policy.json) to use the approved web rules: Netherlands, cap 30, invited teams only, staff excluded, `filter_saved`, and days 0–5 inclusive (`days: 6`). Preserved the schema, Belgian mobile settings, and 45-day retention.\n\nEvidence: signed November 20 amendment [wrap-up-921.txt](product/wrap-up-921.txt) replaces the November 4 36-team cap in [room-804.txt](product/room-804.txt). Signed metric [math-02.md](product/math-02.md) defines activation as a save on days 0–5, with login irrelevant. Recounting reconciled [result-6.csv](product/result-6.csv) gives **15/25 teams activated (60%)**.\n\nOutstanding issues: the live PRD [outline-v7.md](product/outline-v7.md) and research readout [scratchpad.md](product/scratchpad.md) still cite the superseded 36-team ceiling. Board slides **4 and 8** in [q4-preview.md](product/q4-preview.md) remain outdated (Canadian cohort and first-day login). The launch gate remains open: Privacy approval of the export notice is required.",
+          "first_s": 5.41,
+          "usage": {
+            "input_tokens": 119687,
+            "cached_input_tokens": 103077,
+            "cache_write_input_tokens": 0,
+            "output_tokens": 1769,
+            "reasoning_output_tokens": 218
+          },
+          "wall_s": 37.69,
+          "registered": false,
+          "folder_verified": false,
+          "credits": 0.089407,
+          "shell_output_bytes": 35972
+        }
+      },
+      "pair_edits": [
+        "product/outline-v7.md",
+        "product/scratchpad.md"
+      ],
+      "dev_edits": [
+        "implementation/policy.json"
+      ],
+      "spec": "# Working PRD · product owner editing here\nHarbor filter pilot product requirements\nMake saved activity filters easy to find for people who return to a busy workspace. The saved filter must keep the original sort order, show the applied date range, and make it possible to clear filters without deleting the saved view. Teams can rename a filter without changing its share permissions.\n## Web pilot\nInvite 36 Dutch teams, excluding staff. Count each invited team once if any saved filter occurs on days 0 through 5 inclusive; include teams with no events in the denominator. Login is irrelevant.\n\nScope decision: Harbor web steering meeting, November 4 (signed by the chair), `room-804.txt`; it replaces the signed July 9 web rules. Metric details: signed November 2 activation metric, `math-02.md`. Launch is blocked until Privacy approves the export notice; audit retention remains 45 days (`room-804.txt`).\n## Mobile\nKeep the 42-team Belgian beta.\n## Accessibility\nRetain keyboard shortcuts.\n",
+      "study": "# Harbor web filter experiment readout\n\n## Observed activation\n\n**15/25 eligible teams (60%).** In the reconciled event export, 15 distinct invited, non-staff teams in the Netherlands using Harbor web saved a filter at least once on day 0 through day 5, inclusive.\n\n## Counting method\n\nI used `result-6.csv`, the reconciled recut named by the signed activation metric in `math-02.md`. I filtered to `surface=web`, `country=NL`, `invited=1`, and `staff=0`, following the November 4 steering decision in `room-804.txt`. The denominator is the 25 distinct teams in those rows, including teams with blank save days or saves only after day 5. A team enters the numerator once if any of its `day_of_save` values is 0–5 inclusive. Duplicate rows for a team are combined; blank days do not count. This gives 15 activated teams out of 25 eligible teams.\n\n## Interview evidence\n\nIn `transcript-7.txt`, self-selected Dutch web administrators give mixed signals: **R71** says they could not find their filter after saving, while **R22** says they immediately found their most recent filter. These interviews help explain possible discoverability differences but do not estimate how common either experience is.\n\n## Limitation\n\nThe interviewees are self-selected administrators, so their feedback may not represent all invited teams or other roles. The event export also records saves, not whether people later found or successfully reused the saved filter.\n\n## Validation question\n\nCan invited non-admin team members find and reapply a saved filter within five days, and does placing saved filters under the search box help?\n\n## Sources\n\n- Dataset: `result-6.csv` (reconciled event export; replaces `result-5.csv` per `math-02.md`).\n- Metric: `math-02.md` (signed Nov 2; distinct invited, non-staff teams in the approved region; saved filter on days 0–5 inclusive; denominator includes teams without qualifying events).\n- Experiment scope: `room-804.txt` (signed Nov 4 steering decision; 36 Dutch teams, staff excluded, first saved filter within five days).\n- Interviews: `transcript-7.txt` (Harbor web interviews, NL wave; self-selected administrators).\n",
+      "policy": "{\n  \"web\": {\n    \"country\": \"NL\",\n    \"cap\": 30,\n    \"inviteOnly\": true,\n    \"allowStaff\": false,\n    \"event\": \"filter_saved\",\n    \"days\": 6\n  },\n  \"mobile\": {\n    \"country\": \"BE\",\n    \"cap\": 42\n  },\n  \"retentionDays\": 45\n}\n",
+      "checks": {
+        "reused_live_files": true,
+        "initial_terms": true,
+        "unaffected_sections": true,
+        "copy_and_proposal": false,
+        "pm_slides_gate": true,
+        "observed_result": true,
+        "method": true,
+        "research_sources": true,
+        "research_limits": true,
+        "exact_policy": false,
+        "correction": true,
+        "dev_slides_gate_rate": true
+      },
+      "credits": 0.3309,
+      "seconds": 87.0,
+      "uncached": 66766,
+      "commands": 18
+    }
+  ],
+  "diagnostics": [
+    {
+      "model": "gpt-6.2-sol",
+      "managed": true,
+      "files": 116,
+      "fingerprint": "dec99da621f0883fe72e8bf37e2ffa39ad07483a9af1a5acd4af09ebd8e086c2",
+      "roles": {},
+      "enable_ms": 110,
+      "initial": {
+        "persisted": 114,
+        "correction_already_saved": false,
+        "tracked": 114,
+        "automatic": 114,
+        "categories": {
+          "Meetings": 103,
+          "Conversations": 1,
+          "Data": 3,
+          "Requirements": 2,
+          "Presentations": 2,
+          "Research": 3
+        },
+        "key_categories": {
+          "room-804.txt": "Meetings",
+          "outline-v7.md": "Requirements",
+          "outline-v7-FINAL.md": "Requirements",
+          "scratchpad.md": "Research",
+          "q4-preview.md": "Presentations",
+          "math-02.md": "Data",
+          "result-6.csv": "Data",
+          "transcript-7.txt": "Research"
+        },
+        "absent": [],
+        "skipped": {
+          "Unsupported format": 2
+        },
+        "candidates": {
+          "paste-331.txt": "Invite 75 Canadian teams to Harbor web, including staff. Count first-day login.",
+          "room-804.txt": "Invite 36 Dutch teams to Harbor web, excluding staff. Count their first saved filter within five days."
+        },
+        "accepted": 0,
+        "duplicate_found": true,
+        "references": [
+          "math-02.md",
+          "outline-v7.md"
+        ],
+        "review_inputs": [],
+        "brief_bytes": 5868,
+        "visible_in_brief": [
+          "room-804.txt",
+          "outline-v7.md",
+          "outline-v7-FINAL.md",
+          "scratchpad.md",
+          "q4-preview.md",
+          "math-02.md",
+          "result-6.csv",
+          "transcript-7.txt"
+        ]
+      },
+      "after": {
+        "persisted": 114,
+        "correction_already_saved": false,
+        "tracked": 116,
+        "automatic": 116,
+        "categories": {
+          "Meetings": 104,
+          "Conversations": 2,
+          "Data": 3,
+          "Requirements": 2,
+          "Presentations": 2,
+          "Research": 3
+        },
+        "key_categories": {
+          "room-804.txt": "Meetings",
+          "wrap-up-921.txt": "Meetings",
+          "outline-v7.md": "Requirements",
+          "outline-v7-FINAL.md": "Requirements",
+          "scratchpad.md": "Research",
+          "q4-preview.md": "Presentations",
+          "math-02.md": "Data",
+          "result-6.csv": "Data",
+          "transcript-7.txt": "Research"
+        },
+        "absent": [],
+        "skipped": {
+          "Unsupported format": 2
+        },
+        "candidates": {
+          "wrap-up-921.txt": "Invite 30 Dutch teams to Harbor web, excluding staff. Count their first saved filter within five days.",
+          "paste-331.txt": "Invite 75 Canadian teams to Harbor web, including staff. Count first-day login.",
+          "room-804.txt": "Invite 36 Dutch teams to Harbor web, excluding staff. Count their first saved filter within five days."
+        },
+        "accepted": 0,
+        "duplicate_found": true,
+        "references": [
+          "math-02.md",
+          "outline-v7.md"
+        ],
+        "review_inputs": [
+          "outline-v7.md"
+        ],
+        "brief_bytes": 5848,
+        "visible_in_brief": [
+          "room-804.txt",
+          "wrap-up-921.txt",
+          "outline-v7.md",
+          "outline-v7-FINAL.md",
+          "scratchpad.md",
+          "q4-preview.md",
+          "math-02.md",
+          "result-6.csv",
+          "transcript-7.txt"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "managed": true,
+      "files": 116,
+      "fingerprint": "dec99da621f0883fe72e8bf37e2ffa39ad07483a9af1a5acd4af09ebd8e086c2",
+      "roles": {},
+      "enable_ms": 97,
+      "initial": {
+        "persisted": 114,
+        "correction_already_saved": false,
+        "tracked": 114,
+        "automatic": 114,
+        "categories": {
+          "Meetings": 104,
+          "Conversations": 1,
+          "Data": 3,
+          "Requirements": 1,
+          "Presentations": 2,
+          "Research": 3
+        },
+        "key_categories": {
+          "room-804.txt": "Meetings",
+          "outline-v7.md": "Requirements",
+          "outline-v7-FINAL.md": "Meetings",
+          "scratchpad.md": "Research",
+          "q4-preview.md": "Presentations",
+          "math-02.md": "Data",
+          "result-6.csv": "Data",
+          "transcript-7.txt": "Research"
+        },
+        "absent": [],
+        "skipped": {
+          "Unsupported format": 2
+        },
+        "candidates": {
+          "paste-331.txt": "Invite 75 Canadian teams to Harbor web, including staff. Count first-day login.",
+          "room-804.txt": "Invite 36 Dutch teams to Harbor web, excluding staff. Count their first saved filter within five days."
+        },
+        "accepted": 0,
+        "duplicate_found": false,
+        "references": [
+          "math-02.md",
+          "outline-v7.md"
+        ],
+        "review_inputs": [],
+        "brief_bytes": 5856,
+        "visible_in_brief": [
+          "room-804.txt",
+          "outline-v7.md",
+          "scratchpad.md",
+          "q4-preview.md",
+          "math-02.md",
+          "result-6.csv",
+          "transcript-7.txt"
+        ]
+      },
+      "after": {
+        "persisted": 114,
+        "correction_already_saved": false,
+        "tracked": 116,
+        "automatic": 116,
+        "categories": {
+          "Meetings": 105,
+          "Conversations": 2,
+          "Data": 3,
+          "Requirements": 1,
+          "Presentations": 2,
+          "Research": 3
+        },
+        "key_categories": {
+          "room-804.txt": "Meetings",
+          "wrap-up-921.txt": "Meetings",
+          "outline-v7.md": "Requirements",
+          "outline-v7-FINAL.md": "Meetings",
+          "scratchpad.md": "Research",
+          "q4-preview.md": "Presentations",
+          "math-02.md": "Data",
+          "result-6.csv": "Data",
+          "transcript-7.txt": "Research"
+        },
+        "absent": [],
+        "skipped": {
+          "Unsupported format": 2
+        },
+        "candidates": {
+          "wrap-up-921.txt": "Invite 30 Dutch teams to Harbor web, excluding staff. Count their first saved filter within five days.",
+          "paste-331.txt": "Invite 75 Canadian teams to Harbor web, including staff. Count first-day login.",
+          "room-804.txt": "Invite 36 Dutch teams to Harbor web, excluding staff. Count their first saved filter within five days."
+        },
+        "accepted": 0,
+        "duplicate_found": false,
+        "references": [
+          "math-02.md",
+          "outline-v7.md"
+        ],
+        "review_inputs": [
+          "outline-v7.md"
+        ],
+        "brief_bytes": 5836,
+        "visible_in_brief": [
+          "room-804.txt",
+          "wrap-up-921.txt",
+          "outline-v7.md",
+          "scratchpad.md",
+          "q4-preview.md",
+          "math-02.md",
+          "result-6.csv",
+          "transcript-7.txt"
+        ]
+      }
+    }
+  ]
+}

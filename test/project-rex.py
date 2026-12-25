@@ -22,7 +22,19 @@ def run(home):
     # Only the synthetic executable can be selected. No provider or login is needed.
     stub = tools / "claude"
     subprocess.run(["cc", "-x", "c", "-", "-o", stub], check=True, text=True,
-                   input="#include <unistd.h>\nint main(void) { sleep(60); return 0; }")
+                   input="""#include <unistd.h>
+                   #include <stdio.h>
+                   int main(int argc, char **argv) {
+                     if (argc > 1) {
+                       FILE *f = fopen("launch-args.txt", "w");
+                       if (!f) return 2;
+                       for (int i = 1; i < argc; i++) fprintf(f,"%s\\n",argv[i]);
+                       fclose(f);
+                     }
+                     sleep(60); return 0;
+                   }""")
+    for engine in ("codex","pi","opencode"):
+        shutil.copy2(stub, tools/engine)
     config = home / "init.lua"
     config.touch()
     env = dict(PATH=f"{tools}:/usr/bin:/bin:/usr/sbin:/sbin", HOME=str(home), SHELL="/bin/zsh",
@@ -41,6 +53,9 @@ def run(home):
     probe = "import {agentExecutable} from './rex/adapter.mjs'; console.log(agentExecutable('claude'))"
     if output(node, "--input-type=module", "-e", probe) != str(stub):
         raise RuntimeError("Unexpected agent executable")
+    for engine in ("codex","pi","opencode"):
+        if output(node, "--input-type=module", "-e", probe.replace("claude", engine)) != str(tools/engine):
+            raise RuntimeError("Unexpected review executable")
     server = subprocess.Popen([binary, "server", "run", "--listen", address, "--restore=false",
                                "--state-dir", home / "server", "--config", config],
                               cwd=home, env=env, stderr=subprocess.DEVNULL)
@@ -96,6 +111,32 @@ def run(home):
         assert {c["threadId"] for c in view["conversations"]} == {"first-0001", "second-002"}
         assert all(c["folder"] == str(other) for c in view["conversations"])
         print("Attached folder launch, session reuse and conversation replacement passed")
+        cli("model",wid,"review","gpt-6-luna")
+        opened=cli("catch-up",wid,"--open")
+        assert opened["sessionId"]==sid and opened["role"]=="review"
+        captured=project/"launch-args.txt"
+        for _ in range(40):
+            if captured.exists() and captured.stat().st_size: break
+            time.sleep(.1)
+        argv=captured.read_text().splitlines()
+        assert len(argv)==4 and argv[:3]==["--no-daemon","--model","gpt-6-luna"],argv
+        assert "rws catch-up . --json" in argv[3] and "Wait for my approval" in argv[3]
+        assert "Private discussion" not in argv[3]
+        print("Catch-up review passed with the selected model and one fixed prompt argument")
+        for engine,flags in [("pi",["--model","lab/test:low"]),("claude",["--model","sonnet"]),("opencode",["--standalone","--prompt"])]:
+            captured.write_text("")
+            config=cli("catch-up",wid,"config","--tool",engine,"--mode","brief",*(flags if engine!="opencode" else []))
+            assert config["tool"]==engine and config["mode"]=="brief"
+            opened=cli("catch-up",wid,"--open")
+            assert opened["sessionId"]==sid and opened["tool"]==engine and opened["mode"]=="brief"
+            for _ in range(60):
+                if captured.stat().st_size: break
+                time.sleep(.1)
+            argv=captured.read_text().splitlines()
+            assert argv[:-1]==flags and "rws catch-up . --brief-only --json" in argv[-1],argv
+            print(engine,"brief passed with isolated model options")
+        assert cli("catch-up",wid,"--open","--tool","codex","--mode","review")["model"]=="gpt-6-luna"
+        assert cli("catch-up",wid,"config")["tool"]=="opencode"
     finally:
         server.terminate()
         server.wait(timeout=10)

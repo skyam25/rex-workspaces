@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path';
-import { transcript } from './transcript.mjs';
+import { recallRoots, transcript } from './transcript.mjs';
 
 function timestamp(value) {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) value = Date.parse(value);
@@ -25,14 +25,17 @@ function add(index, entry, source) {
   // The workspace root and the registering process's cwd need not be the agent's cwd.
   const path = entry.folder ?? entry.cwd;
   const folder = typeof path === 'string' && isAbsolute(path) && !path.includes('\0') ? path : null;
-  const keepFolder = old && (source !== old.source || (old.lastSeen ?? -1) > (last ?? -1));
+  const registered = source === 'rex' && old?.source === 'local';
+  const keepFolder = old && !registered &&
+    (source !== old.source || (old.lastSeen ?? -1) > (last ?? -1));
   index.set(key, {
     tool,
     threadId,
     firstSeen: times.length ? Math.min(...times) : null,
     lastSeen: times.length ? Math.max(...times) : null,
     folder: keepFolder ? old.folder : folder,
-    source: old?.source ?? source,
+    source: registered ? 'rex' : old?.source ?? source,
+    ...(source === 'local' && (!old || old.source === 'local') && entry.title ? { title: entry.title } : {}),
   });
   return true;
 }
@@ -41,9 +44,14 @@ function registrations(ws) {
   const index = new Map();
   // A normalized workspace view can also contain Herdr rows from source.sessions.
   for (const row of ws.conversations ?? []) {
-    if (row && row.source !== 'herdr') add(index, row, 'rex');
+    if (row && row.source !== 'herdr' && row.source !== 'local') add(index, row, 'rex');
   }
   for (const agent of ws.agents ?? []) if (agent) add(index, agent, 'rex');
+  const allowed = recallRoots(ws);
+  for (const row of ws.conversations ?? []) {
+    if (row?.source === 'local' && row.tool === 'codex' && allowed.has(row.folder))
+      add(index, row, 'local');
+  }
   return index;
 }
 

@@ -42,8 +42,10 @@ function observe(ws, item) {
   try {
     const file = local(ws, item.path);
     // A redirect at the stored canonical path is not the original tracked file.
-    if (file.path === item.path)
-      return { stamp: semanticStamp(file.path, file.stamp), raw: file.stamp };
+    if (file.path === item.path) {
+      const saved = ws._memory?.[item.id];
+      return { stamp: saved?.raw === file.stamp ? saved.stamp : semanticStamp(file.path, file.stamp), raw: file.stamp };
+    }
   } catch {
     // Missing, inaccessible and out-of-scope paths all fail closed.
   }
@@ -52,7 +54,7 @@ function observe(ws, item) {
 
 // A derivative remembers what it was checked against independently of the
 // parent's own review. Acknowledging one presentation cannot clear another.
-function dependency(parent, stamp) {
+export function dependency(parent, stamp) {
   const state = [parent.id, stamp, parent.supersededBy ?? null];
   // Preserve the original stamp format for active sources.
   if (parent.parked) state.push('parked');
@@ -94,8 +96,9 @@ function reader(ws) {
     const inputs = (item.inputs ?? []).map((edge) => ({
       ...edge, upstream: check(edge.id, edge.upstream),
     }));
-    const version = versionOf(item, stamp, [upstream, inputs]);
-    return { stamp, raw, upstream, inputs, version, changedInputs, missing };
+    const inferred = (item.inferred ?? []).map(({ id, upstream }) => ({ id, upstream: check(id, upstream) }));
+    const version = versionOf(item, stamp, [upstream, inputs, inferred]);
+    return { stamp, raw, upstream, inputs, inferred, version, changedInputs, missing };
   };
 }
 
@@ -113,7 +116,10 @@ export function sourceList(ws) {
     const inputs = state.inputs.map(({ id, section }) => ({
       id, title: byId.get(id)?.title ?? id, section,
     }));
-    return { ...item, inputs, freshness, affected: !!changedInputs.length, changedInputs, version };
+    const references = state.inferred.map(({ id }) => ({ id, title: byId.get(id)?.title ?? id }));
+    const reviewInputs = references.filter(({ id }) => changedInputs.includes(id));
+    const { inferred, ...source } = item;
+    return { ...source, inputs, references, reviewInputs, freshness, affected: !!changedInputs.length, changedInputs, version };
   });
 }
 
@@ -233,6 +239,7 @@ export function acknowledge(ws, id, expectedVersion) {
   item.baseline = state.stamp;
   if (state.upstream) item.upstream = state.upstream;
   if (item.inputs) item.inputs = state.inputs;
+  if (item.inferred) item.inferred = state.inferred;
   item.reviewedAt = Date.now();
   return item;
 }

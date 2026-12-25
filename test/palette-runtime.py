@@ -73,6 +73,20 @@ def dry_run(home):
     opener = tools / "mock-open"
     opener.write_text('#!/bin/sh\nprintf "%s" "$1" > "' + str(home / "url") + '"\n')
     opener.chmod(0o700)
+    # Stand-ins confined to this private server. Never touch the real browser.
+    web = app / "integrations/web.mjs"
+    fake = home / "fake-chrome"
+    fake.write_text("#!/bin/sh\nexit 1\n")
+    fake.chmod(0o700)
+    rexweb = home / "Applications/RexWeb.app/Contents/MacOS/RexWeb"
+    rexweb.parent.mkdir(parents=True)
+    rexweb.touch()
+    viewer = home / ".local/share/rex-workspaces/chrome-pane/src/chrome-pane.mjs"
+    viewer.parent.mkdir(parents=True)
+    viewer.touch()
+    web.write_text(web.read_text().replace("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",str(fake))
+        .replace("await lifetime(async (signal) => {", 'console.log("TEST WEB", typeof input === "string" ? url : new URL(url).origin); await delay(60000); return; await lifetime(async (signal) => {'))
+    assert "TEST WEB" in web.read_text()
     cli = app / "bin/rws"
     cli.write_text(cli.read_text().replace("'/usr/bin/open'", repr(str(opener))))
     assert str(opener) in cli.read_text()
@@ -92,7 +106,7 @@ def dry_run(home):
     for agent in ("codex","claude"):
         expected = Path("/opt/homebrew/bin/codex") if agent=="codex" and real_codex else tools/agent
         if resolved(agent) != str(expected): raise RuntimeError("Unexpected agent path for " + agent)
-    output(NODE,"integrations/palette.mjs","--preview","--apply")
+    output(NODE,"integrations/palette.mjs","--preview","--shortcut","--apply")
     def rex(*args,script=None):
         return output(BINARY,"--autostart=false","--server",address,*args,script=script)
     proc = subprocess.Popen([BINARY,"server","run","--listen",address,"--state-dir",home/"server",
@@ -109,7 +123,7 @@ def dry_run(home):
         def invoke(name,*answers,anchor=None):
             assert "rws_"+name in actions
             script = LUA.replace("ANSWERS",json.dumps(answers)) + config.read_text()
-            result = json.loads(rex("do","-",*(["-s",anchor,"-b",anchor] if anchor else []),"--origin","palette","--action","rws_"+name,"--json",script=script))
+            result = json.loads(rex("do","-",*(["-s",anchor,"-b",anchor] if anchor else []),"--origin","key" if name=="workspace" else "palette","--action","rws_"+name,"--json",script=script))
             if result.get("cancelled"): return None
             sid = result["session_id"]
             assert sid.startswith("session:")
@@ -195,7 +209,89 @@ def dry_run(home):
         with urllib.request.urlopen(url.split("#")[0],timeout=3) as page:
             assert page.status == 200
         assert len(json.loads(rex("ls","--json"))["sessions"])==1
-        print("All ten palette flows passed. Native file blocks:",native,flush=True)
+        assert invoke("chrome",False) is None
+        _, result = invoke("chrome","http://localhost:3123",name)
+        visible(result[-1],"TEST WEB http://localhost:3123/")
+        _, result = invoke("dashboard_rex",name)
+        visible(result[-1],"TEST WEB http://127.0.0.1:")
+        assert (home/"url").read_text() == url
+        assert "rws_workspace" in rex("keymap")
+        def panes(session):
+            return json.loads(rex("block","ls","-s",session,"--json"))["blocks"]
+        before = panes(sid)
+        assert invoke("workspace","Open project dashboard",anchor=shell["block_id"])[0] == sid
+        assert len(panes(sid)) == len(before)
+        def loose(label):
+            s = json.loads(rex("new",label,"-c",str(project),"--json"))["session_id"]
+            return s,panes(s)[0]["block_id"]
+        sid, anchor = loose("Loose")
+        def menu(*answers):
+            return invoke("workspace",*answers,anchor=anchor)
+        def current(expected=None, **scope):
+            result=subprocess.run([NODE,cli,"current","--json"],cwd=project,
+                env=dict(env,REX_BLOCK=anchor,**scope),text=True,capture_output=True,timeout=10)
+            if expected is None:
+                assert result.returncode and "No active workspace" in result.stderr,result.stderr
+            else:
+                assert result.returncode==0,result.stderr
+                assert json.loads(result.stdout)["name"]==expected
+        current()
+        assert menu("Keep standalone") is None
+        assert menu("Open "+name)[0] != sid
+        assert menu("Link this session…",name,False) is None
+        current()
+        assert menu("Create workspace from this session…","Use focused folder","Second project","Create and link") is None
+        current("Second project")
+        output(NODE,"--input-type=module","-e","""
+          import assert from 'node:assert/strict';
+          import {dispatch} from './core/actions.mjs';
+          import {list} from './core/store.mjs';
+          const ws = list().find(w=>w.name==='Second project');
+          const id = ws.id;
+          const {hostId,instanceId,sessions}=dispatch({action:'rex.sessions',id});
+          const current = sessions.find(s=>s.sessionId===ws.sessionId);
+          assert.equal(current.linkedName,ws.name);
+          const data = {...current,hostId,instanceId,previous:ws.sessionId};
+          const link = patch => dispatch({action:'rex.link',id,data:{...data,...patch}});
+          assert.throws(()=>link({previous:null}),/link changed/);
+          assert.throws(()=>link({version:'stale'}),/layout or folders changed/);
+          assert.throws(()=>link({instanceId:'stale'}),/server changed/);
+          assert.throws(()=>link(sessions.find(s=>s.sessionId!==ws.sessionId)),/already linked/);
+          assert.throws(()=>dispatch({action:'rex.create-linked',data:{...data,previous:null,
+             folder:ws.folder,name:'Duplicate'}}),/already linked/);
+          assert.equal(list().length,2);
+        """)
+        assert menu("Show project panel")[0] == sid
+        assert menu("Show project panel")[0] == sid
+        assert len(panes(sid))==2 and len({p["window_id"] for p in panes(sid)})==1
+        assert menu("Unlink this session…","Unlink and keep tabs") is None
+        current()
+        assert menu("Keep standalone") is None and len(panes(sid))==2
+        assert menu("Link this session…","Second project","Link this session") is None
+        assert menu("Launch agent…",False) is None
+        assert menu("Catch me up…",False) is None
+        source, anchor = loose("Misc")
+        rex("run","-s",source,"--split=right","--cwd",str(project/"docs"),"--json","--","/bin/sleep","90")
+        ids={p["block_id"] for p in panes(source)}
+        assert len(ids)==2
+        assert menu("Move this tab to a workspace…","Second project",False) is None
+        assert len(panes(source))==2
+        assert menu("Move this tab to a workspace…","Second project","Move entire tab")[0]==sid
+        assert ids.issubset({p["block_id"] for p in panes(sid)})
+        current("Second project")
+        previous=sid
+        sid,anchor=loose("Replacement")
+        assert menu("Link this session…","Second project","Link this session") is None
+        current("Second project")
+        assert len(panes(previous))==4
+        if not real_codex:
+            for answers in [("Launch agent…","Codex"),("Catch me up…","Brief me only")]:
+                destination, result = menu(*answers)
+                assert destination==sid
+                visible(result[-1],"TEST AGENT --no-daemon")
+        assert menu("Unlink this session…","Unlink and keep tabs") is None
+        current()
+        print("All thirteen palette flows passed. Native file blocks:",native,flush=True)
     finally:
         proc.terminate()
         proc.wait(timeout=12)

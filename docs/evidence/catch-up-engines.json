@@ -1,0 +1,12 @@
+{
+  "pi": {
+    "prompt": true,
+    "workspace_and_focus_read": true,
+    "note_unchanged": true
+  },
+  "opencode": {
+    "prompt": true,
+    "workspace_and_focus_read": true,
+    "note_unchanged": true
+  }
+}

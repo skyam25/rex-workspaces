@@ -19,7 +19,7 @@ const noDecision = /\b(?:no (?:decision|agreement|consensus)|(?:not|\w+n['’]t)
 
 // Prefer an explicit marker to guessing intent from ordinary discussion. Preserve
 // the actual claim, including "not" in a decision such as "decided not to ship".
-function* claims(body) {
+export function* claims(body) {
   let fence = '', inList = false;
   let line = 0;
   for (const raw of body.split(/\r\n?|\n/)) {
@@ -107,10 +107,10 @@ export function decisionSuggestions(ws, docs) {
   }
   const active = subjects(ws);
   const suggestions = [];
-  for (const doc of docs.slice(0, docs[0]?.id === 'note' ? 61 : 60)) {
-    if (doc.parked || doc.status === 'superseded' || !doc.text || !doc.id) continue;
+  for (const doc of docs) {
+    if (doc.parked || doc.status === 'superseded' || (!doc.text && !doc.claims) || !doc.id) continue;
     const scope = doc.scope ?? '';
-    for (const { line, text } of claims(doc.text)) {
+    for (const { line, text } of doc.claims ?? claims(doc.text)) {
       const content = identity(scope, text);
       if (seen.has(content)) continue;
       seen.add(content);

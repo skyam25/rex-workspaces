@@ -37,8 +37,7 @@ export function readProse(path, stamp) {
 
 // Preserve line boundaries, punctuation, numbers, negations and link targets.
 // A metadata-only change is still surfaced for unsupported files.
-export function semanticStamp(path, stamp) {
-  const { text } = readProse(path, stamp);
+export function semanticStamp(path, stamp, { text } = readProse(path, stamp)) {
   if (text === undefined) return stamp;
   let clean = text.replace(/\r\n?/g, '\n');
   if (/\.(md|mdx|markdown)$/i.test(path)) {

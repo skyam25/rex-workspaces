@@ -6,6 +6,8 @@ Keep project context, tasks, agent conversations and review feedback together. R
 
 ## Open the dashboard
 
+On a Mac with the [browser helpers](docs/REX.md#browser-panes-on-mac) installed, press **⌘⇧P** in a local Rex tab and choose **RWS · Open dashboard in Rex…**. With Chrome Pane installed, the dashboard fills the terminal pane directly. For development, use **RWS · Open Chrome development pane…** with a running HTTP or HTTPS preview. The commands below still open the external browser.
+
 On macOS, double-click **Rex Workspaces.command** or run the following from this folder with Node.js 26 or newer.
 
 ```sh
@@ -18,11 +20,36 @@ The server binds to 127.0.0.1 on an available port. Keep that terminal open and 
 2. Choose **Open in Rex**. A new session is created when needed. Select it in Rex with ⌘K. The browser remains usable for notes, tasks and reviews while Rex is offline.
 3. Use **Project** to attach working folders, track sources and revisit conversations. ⌘K searches workspace metadata. **Memory** has the current note and decisions. **Tasks** offers an optional list or board. **Outputs** saves independent copies.
 4. Choose **Reviews** to comment on text, answer a question or draw a sketch. **Done** creates feedback. Copy it or, for a verified recipient, paste a draft and check the result in Rex before pressing Return.
-5. Open **Agents** to launch Claude Code or Codex. Enable optional session hooks for automatic registration. Registered conversations support recent local transcript filtering and on-demand terminal capture. Imported conversations are read-only.
+5. Open **Agents** to launch Codex, Claude Code, Pi or OpenCode. Enable optional session hooks for automatic registration. Registered conversations support recent local transcript filtering and on-demand terminal capture. Imported conversations are read-only.
+
+## Start with a folder you already use
+
+Create a workspace for that folder, or open **Project** in an existing one. Choose the options once per folder.
+
+- **Auto-organize** groups local files in place, finds candidate decisions and checks document references as files change. No folder restructuring or task entry is required.
+- **Connect Codex history** finds previous local Codex conversations started in that exact folder, including before you used RWS. You can inspect the originals or run `rws recall . "launch gate" --json` from a managed session.
+- In **Session context**, enable **automatic context** for future managed agents with the SessionStart hook. They receive a short index and a way to retrieve evidence. Conversation excerpts are requested separately.
+
+Then ask for the next deliverable, for example “Draft the launch update, link the decisions, and tell me what still needs approval.” [See how agents handled two real session histories](docs/FOLDER-RECALL.md) and [choose Codex models by role](docs/MODELS.md).
+
+## Catch me up
+
+Choose **Project → Catch me up**. Pick Codex, Claude Code, Pi or OpenCode. **Save as workspace default** remembers the engine, model preference and mode for this project. **Start review in Rex** uses the current choices once. A focus such as “weekend coverage” prioritizes relevant history for that session only.
+
+- **Brief me only** asks what changed and what needs attention. The session receives no save instructions and its catch-up save command is disabled.
+- **Review and propose updates** asks for a suggested reconciliation of the current note, tasks and decisions. Approve just the edits you want in chat. Refresh Project to see any changes.
+
+The selected engine uses its own account and can read your workspace records, including excerpts from connected Codex history. This is a user-initiated review, independent of automatic startup context. Choosing another engine does not change which conversations are connected. See [engine settings, limits and CLI examples](docs/MODELS.md). No scheduled review or separate recap file is created.
+
+**For shared work**, track the Confluence page or other URL once with **Track source**. Use **Shared original** as the kind and describe what it governs in **Scope**. This prioritizes the reference in the brief. Keep rough notes, questions and proposed edits in RWS. A link alone cannot verify the page. Review the original before publishing changes through the appropriate service. Catch-up does not fetch or publish shared pages.
+
+**For local work**, keep using the existing files. The normal startup guidance favors reusing relevant work and leaving exploration in chat. Ask for a specific document, export or presentation whenever useful.
+
+From a managed terminal, `rws catch-up . --open` starts the same review. `rws catch-up . --json` reads the evidence directly without starting a model. [Review behavior and limits](docs/WORKSPACE-REQUIREMENTS.md#optional-catch-up)
 
 ## Keep related work together
 
-In **Project**, choose **Attach folder** to link another local directory. **Launch agent** can start Claude or Codex in either folder in the same Rex session. Detaching a folder leaves its files and running processes alone. The original folder remains the default for relative paths, file browsing, snapshots and reviews.
+In **Project**, choose **Attach folder** to link another local directory. **Launch agent** can start any of the four engines in either folder in the same Rex session. Detaching a folder leaves its files and running processes alone. The original folder remains the default for relative paths, file browsing, snapshots and reviews.
 
 Use **Track source** for a local file or an HTTP(S) link. A project can start with one rough note. You can come back later without creating a task, writing a session summary or reorganizing folders.
 
@@ -31,20 +58,24 @@ Use **Track source** for a local file or an HTTP(S) link. A project can start wi
 3. **Follow changes.** Use **Track related source** to connect a deck to its PRD. Use **Manage inputs** to add the metric definition and label the slide that relies on it. Refresh Project to see what changed. Acknowledging the PRD leaves the deck flagged until you review it too. **Mark delivered** pauses input warnings. **Return to draft** checks those inputs again. Use **Outputs** if you need a preserved copy.
 4. **Resume across agents.** Open **Project → Session context → Preview**. Enable automatic context once per project if you want the installed SessionStart hook to share the brief with managed Claude Code and Codex sessions. Sharing starts off. A brief can include a note excerpt, accepted decisions, scopes, source titles and change warnings. Check the preview before sharing a project with another agent. Run `rws brief . "interview agenda"` to focus on a different question at any time.
 
-Analysis runs locally over the current note and explicitly tracked text. Links are never fetched. Avoid private tokens in URLs. No Slack or Granola integration is required. See the [scope, limits and examples](docs/WORKSPACE-REQUIREMENTS.md#local-project-memory) and [verification notes](docs/PROJECT-QA.md).
+Analysis runs locally over the current note and tracked text, including files found by Auto-organize. Links are never fetched. Avoid private tokens in URLs. No Slack or Granola integration is required. See the [scope, limits and examples](docs/WORKSPACE-REQUIREMENTS.md#local-project-memory) and [verification notes](docs/PROJECT-QA.md).
 
 ## Integrate with Rex
 
-Start Rex for Mac, then run `./bin/rws doctor`. The stable Mac 1.0.1 release supports the eight workspace actions below. Mac 1.0.2 preview build 2512 bundles Rex Server 1.1.0-preview.2 and adds file browsing and viewing.
+Start Rex for Mac, then run `./bin/rws doctor`. The session controls were tested on the preview server. Mac 1.0.2 preview build 2512 bundles Rex Server 1.1.0-preview.2 and adds file browsing and viewing.
 
 ```sh
 pnpm palette                       # validate only
 pnpm palette --apply               # stable palette
 # Include both file actions, with a fallback on the older server
-pnpm palette --preview --apply
+pnpm palette --preview --shortcut --apply
 ```
 
-**Reload Config** in Rex activates the entire file, including other pending changes. Press ⌘⇧P and search for **RWS** to create or open a workspace, launch Claude or Codex, open the terminal panel or start the dashboard. The ten-action install also offers file navigation on 1.0.1 using the palette and a read-only terminal pager. New workspace opens a shell and a task panel. Press **n** in the panel to add a task. To reverse the palette change, run `pnpm palette --remove --apply` and reload the config. Each update backs up an existing configuration.
+Choose **Reload Config** in Rex to activate the entire file, including other pending changes. Press **⌃⌘J** (Control + Command + J) or use **⌘⇧P → RWS · Workspace menu…**. The shortcut is optional. Each installer update backs up the config. To remove just the binding, use `pnpm palette --preview --no-shortcut --apply`. To remove the integration, use `pnpm palette --remove --apply`. Reload after either change.
+
+**Sessions start standalone.** Leave them that way for quick work. A folder match offers a way back to a project. Opening the suggestion leaves the current session independent. Choose **Link this session…** only if you want a workspace to use this session for future launches. You can also create a workspace from one folder, or move one entire tab with all its panes. See the [interactive walkthrough](docs/REX-SESSION-MAP.html) and [session controls](docs/REX.md#workspace-menu).
+
+In a linked session, open the dashboard, start a catch-up, launch an agent or show a project panel on the right. The panel opens on Project. Press **o** for the dashboard, **c** for catch-up, **1** for tasks and **0** to return to Project.
 
 For Claude and Codex session tracking, run `node integrations/setup.mjs` to print the optional SessionStart entries. If you installed the palette above, skip the printed manual Lua instructions. [Setup, lifecycle and draft safeguards](docs/REX.md)
 
@@ -98,7 +129,7 @@ rws help
 
 - Workspace actions use local Unix-socket Rex sessions. The folder navigator can also list and focus remote panes. A second client may view those terminals. The browser companion stays on the host. No cross-machine delivery, background sync or account setup runs automatically.
 - State lives in `~/.local/state/rex-workspaces` or `RWS_HOME`. Use a private directory, separate from HWS. Notes, reviews, drafts and copied artifacts remain on disk in clear text. Back up the entire directory. Project files and HWS records are left in place.
-- The terminal panel is a regular terminal program. Custom graphical sidebars, native chat replacement, embedded websites, Excalidraw editing, Herdr docking and automatic Tidy are outside this release. Sketches export as SVG. The transcript reader shows up to 100 recent user and assistant messages from the last 4 MiB of a matching local JSONL log. It does not stream full agent state.
+- The terminal panel is a regular terminal program. Custom graphical sidebars, native chat replacement, Excalidraw editing, Herdr docking and automatic Tidy are outside this release. Sketches export as SVG. The transcript reader shows up to 100 recent user and assistant messages from the last 4 MiB of a matching local JSONL log. It does not stream full agent state.
 - **Paste draft** needs an idle, registered agent with bracketed paste. A process can still exit between verification and write. No Return is sent. Inspect the destination and any unfinished prompt first.
 
 ## Development

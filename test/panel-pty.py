@@ -29,11 +29,18 @@ def check(folder):
 
     workspace = call("new", "Panel smoke")["id"]
     call("task", workspace, "add", "Take a look")
+    source = Path(folder, "notes.md")
+    source.write_text("First version")
+    call("source", workspace, "track", str(source), "--title", "Meeting notes")
     master, slave = pty.openpty()
     before = termios.tcgetattr(slave)
     proc = subprocess.Popen(["node", cli, "panel", workspace], env=env, cwd=folder,
                             stdin=slave, stdout=slave, stderr=slave)
     try:
+        until(master, b"o Dashboard")
+        os.write(master, b"c")
+        until(master, b"b Brief only")
+        os.write(master, b"q")
         until(master, b"Take a look")
         os.write(master, b"w")
         until(master, b"Moved to Waiting")
@@ -46,6 +53,13 @@ def check(folder):
         os.write(master, b"quick task\r")
         until(master, b"Task added")
         assert call("task", workspace, "list")[-1]["title"] == "quick task"
+        os.write(master, b"0")
+        until(master, b"Check sources 0 of 1")
+        source.write_text("Updated during panel session")
+        os.write(master, b"r")
+        until(master, b"Meeting notes")
+        call("decision", workspace, "Reschedule interview")
+        until(master, b"Reschedule interview")
         os.write(master, b"q")
         until(master, b"\033[?1049l")
         assert proc.wait(timeout=4) == 0
@@ -61,4 +75,4 @@ def check(folder):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="rws-panel-") as temp:
         check(temp)
-    print("Task move, paste handling, view switching, exit and tty restoration passed.")
+    print("Project refresh, catch-up cancellation, task moves, paste, view switching and tty restoration passed.")

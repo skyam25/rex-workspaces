@@ -1,0 +1,16 @@
+diff --git a/bin/rexweb-pane b/bin/rexweb-pane
+index 7f317b8..ef99fcd 100755
+--- a/bin/rexweb-pane
++++ b/bin/rexweb-pane
+@@ -8,7 +8,10 @@ url="${1:-}"
+ cfg="$HOME/.rexweb/config.json"
+ port="${REXWEB_PORT:-$(jq -r '.port // 18802' "$cfg" 2>/dev/null || echo 18802)}"
+ id="${REX_BLOCK:?rexweb-pane must run inside a Rex pane}"
+-session="${REX_SESSION:?rexweb-pane must run inside a Rex pane}"
++session="${REX_SESSION:-}"
++if [ -z "$session" ]; then
++  session="$("$HOME/.local/bin/rex" --autostart=false whoami --json | jq -er --arg id "$id" 'select(.block_id == $id) | .session_id // empty')" || exit 1
++fi
+ focus="${REXWEB_FOCUS:-false}"
+ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+ 

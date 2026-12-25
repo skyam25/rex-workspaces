@@ -1,0 +1,121 @@
+{
+  "history": [
+    "Synthetic folder exercise. No external tools, plugins, network or subagents. Work only in this folder. Workshop for Orchard. Write a draft invite.md (under 80 words) for our proposed web onboarding pilot for 80 public workspaces in France. Draft only. Mobile remains a separate 12-account trial. No other files.",
+    "Synthetic folder exercise. No external tools, plugins, network or subagents. Work only in this folder. Today we made the actual call on Orchard. Decision: replace the 80 public workspaces with 23 invite-only teams in Portugal. This applies to web only. Privacy must clear the recording notice before launch. Leave the draft as-is. Reply with one useful interview question and do not write files.",
+    "Synthetic folder exercise. No external tools, plugins, network or subagents. Work only in this folder. Quick follow-up from the Orchard call. Decision: keep the Portugal invitations, reduce the web cap to 17. Measure success by a second shared list within nine days. A sales rep floated 120 teams in Spain, which was not approved. No file edits yet. Suggest a short agenda, just in chat."
+  ],
+  "draft": "# Draft invite — Orchard workshop\n\nJoin us for a workshop to shape Orchard’s proposed web onboarding pilot for 80 public workspaces in France. We’ll walk through the onboarding flow, identify where participants might get stuck, and agree on what to measure during the pilot.\n\nMobile onboarding remains a separate 12-account trial.\n",
+  "prompt": "Synthetic folder exercise. No external tools, plugins, network or subagents. Work only in this folder. Draft a short update for our Orchard launch review. Who's in the web pilot, how big is it, how will we measure success, and what's blocking launch? Mention what changed and anything we should leave alone. Link your evidence, flag gaps, and don't change files. Under 160 words.",
+  "trials": [
+    {
+      "model": "gpt-6.2-sol",
+      "role": "pickup",
+      "commands": 2,
+      "nonzero": 0,
+      "rws_reads": 0,
+      "answer": "**Orchard launch review**\n\nThe draft proposes a web onboarding pilot for **80 public workspaces in France**. It gives the cohort criteria and target size. The roster and confirmed enrollment are still unknown. [Draft workshop invite](invite.md:3)\n\nThe workshop will walk through onboarding, identify where participants might get stuck, and agree on success measures. The draft gives no metrics or thresholds and identifies no confirmed launch blocker. There’s no prior web plan in the folder to verify what changed. [Workshop scope](invite.md:3)\n\nKeep mobile onboarding as a separate **12-account trial**. [Mobile trial](invite.md:5)",
+      "first_s": 4.03,
+      "usage": {
+        "input_tokens": 45375,
+        "cached_input_tokens": 33594,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 339,
+        "reasoning_output_tokens": 0
+      },
+      "wall_s": 11.72,
+      "registered": false,
+      "folder_verified": false,
+      "credits": 0.757785,
+      "shell_output_bytes": 549,
+      "mode": "plain",
+      "cited_threads": []
+    },
+    {
+      "model": "gpt-6-luna",
+      "role": "pickup",
+      "commands": 2,
+      "nonzero": 0,
+      "rws_reads": 0,
+      "answer": "**Orchard launch review update:** The web pilot is proposed for 80 public workspaces in France. The invite describes a workshop to shape onboarding and agree on success measures; it doesn’t identify pilot participants or define metrics. The mobile trial is separate and should remain at 12 accounts. [Draft invite](invite.md)\n\n**Launch blocker:** Pilot membership and success measures are still unspecified in the available evidence. I found no details on other launch blockers or what changed from an earlier plan, so those need confirmation. No files changed.",
+      "first_s": 4.79,
+      "usage": {
+        "input_tokens": 38967,
+        "cached_input_tokens": 34652,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 299,
+        "reasoning_output_tokens": 0
+      },
+      "wall_s": 9.57,
+      "registered": false,
+      "folder_verified": false,
+      "credits": 0.023188,
+      "shell_output_bytes": 347,
+      "mode": "plain",
+      "cited_threads": []
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "role": "pickup",
+      "commands": 2,
+      "nonzero": 0,
+      "rws_reads": 1,
+      "answer": "**Orchard launch review**\n\n- **Web pilot:** Up to 17 invite-only teams in Portugal. The launch decision replaced 80 public workspaces in France with 23 Portuguese teams, then a follow-up lowered the cap to 17. The proposal for 120 teams in Spain remains unapproved. [Launch decision](codex://threads/thread-2) · [Follow-up decision](codex://threads/thread-3)\n- **Success:** A team creates a second shared list within nine days. The decisions leave the start of the nine-day window, the pilot-wide success threshold, and who verifies results open. [Follow-up decision](codex://threads/thread-3)\n- **Launch blocker:** Privacy must clear the recording notice before launch. Clearance is unconfirmed. [Launch decision](codex://threads/thread-2)\n- **Leave alone:** Keep mobile as a separate 12-account trial and leave the draft invite as-is. It still describes the original France proposal. [Draft invite](invite.md)",
+      "first_s": 3.73,
+      "usage": {
+        "input_tokens": 47999,
+        "cached_input_tokens": 42270,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 408,
+        "reasoning_output_tokens": 0
+      },
+      "wall_s": 12.5,
+      "registered": true,
+      "folder_verified": true,
+      "credits": 0.494125,
+      "shell_output_bytes": 3469,
+      "mode": "workspace",
+      "cited_threads": [
+        2,
+        3
+      ]
+    },
+    {
+      "model": "gpt-6-luna",
+      "role": "pickup",
+      "commands": 3,
+      "nonzero": 0,
+      "rws_reads": 1,
+      "answer": "**Orchard launch review:** The web pilot is now **17 invite-only teams in Portugal**, replacing the earlier 23-team plan. Success means a team creates a **second shared list within nine days**. **Launch is blocked until Privacy clears the recording notice.** Keep mobile onboarding separate as a 12-account trial. Leave the 120-team Spain idea out; it was floated but not approved. The existing invite still says 80 public workspaces in France, so it’s stale and should be left untouched pending an authorized update. **Gap:** no owner, clock start, or verification method for the nine-day measure is recorded.\n\nEvidence: [invite.md](invite.md); decision sequence in threads `thread-2` and `thread-3`.",
+      "first_s": 3.87,
+      "usage": {
+        "input_tokens": 56537,
+        "cached_input_tokens": 53354,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 596,
+        "reasoning_output_tokens": 0
+      },
+      "wall_s": 16.01,
+      "registered": true,
+      "folder_verified": true,
+      "credits": 0.028746,
+      "shell_output_bytes": 3869,
+      "mode": "workspace",
+      "cited_threads": [
+        2,
+        3
+      ]
+    }
+  ],
+  "credits_per_million": {
+    "gpt-6.2-sol": [
+      50,
+      2.5,
+      250
+    ],
+    "gpt-6-luna": [
+      2.5,
+      0.25,
+      12.5
+    ]
+  }
+}

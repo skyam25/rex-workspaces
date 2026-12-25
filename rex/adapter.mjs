@@ -15,11 +15,13 @@ import {
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkEngine, launchSelection } from '../core/models.mjs';
+import { catchUpPrompt, briefingPrompt } from '../core/catch-up-prompt.mjs';
 
 const macRex = '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex';
-const tools = new Set(['claude', 'codex']);
+const registeredTools = new Set(['claude', 'codex']);
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
-function fullId(id, type) {
+export function fullId(id, type) {
   if (
     typeof id !== 'string' ||
     !id.startsWith(type + ':') ||
@@ -34,7 +36,7 @@ export function rexBin() {
   return process.env.RWS_REX || (existsSync(macRex) ? macRex : 'rex');
 }
 
-function call(args, stdin) {
+export function call(args, stdin) {
   const reply = spawnSync(rexBin(), ['--autostart=false', ...args], {
     encoding: 'utf8',
     timeout: 12000,
@@ -56,7 +58,7 @@ function call(args, stdin) {
   }
 }
 
-function server() {
+export function server() {
   const s = call(['server', 'status', '--json']);
   if (!s.instance_id || !s.host_id || s.you?.transport !== 'unix') {
     throw new Error('Use a local Rex server with a Unix socket on the workspace host.');
@@ -79,7 +81,7 @@ export function status() {
   }
 }
 
-function assertHost(ws, live) {
+export function assertHost(ws, live) {
   if (ws.hostId && ws.hostId !== live.hostId)
     throw new Error('Workspace belongs to a different Rex host.');
 }
@@ -117,7 +119,7 @@ export function open(ws, { existingOnly = false } = {}) {
 // A palette helper inherits the GUI server's PATH, which can omit Homebrew.
 // Use the same absolute executable for the preflight and the terminal launch.
 export function agentExecutable(tool) {
-  if (!tools.has(tool)) throw new Error('Choose claude or codex.');
+  checkEngine(tool);
   const dirs = [
     ...(process.env.PATH || '').split(delimiter),
     join(homedir(), '.local/bin'),
@@ -146,20 +148,34 @@ export function launchFolder(ws, folder = ws.folder) {
   return folder;
 }
 
-export function launch(ws, tool, folder = ws.folder) {
-  if (!tools.has(tool)) throw new Error('Choose claude or codex.');
+export function launch(ws, tool, folder = ws.folder, options = {}) {
+  const selection = launchSelection(ws, tool, options);
   const args = workspaceArgs({ ...ws, folder: launchFolder(ws, folder) });
+  if (selection.role) args.push('--env', 'RWS_ROLE=' + selection.role);
   const { sessionId, hostId } = open(ws, { existingOnly: Boolean(ws.sessionId) });
+  args.push('--env', 'RWS_SESSION=' + sessionId);
   // Codex's shared daemon can inherit a different terminal's environment.
   // Direct CLI users may also have tools available only in their login shell.
   const cmd = [agentExecutable(tool) ?? tool];
   if (tool === 'codex') cmd.push('--no-daemon');
-  const made = call(['run', '-s', sessionId, ...args, '--label', tool, '--json', '--', ...cmd]);
+  if (selection.model) cmd.push('--model', selection.model);
+  if (options.catchUp) {
+    const mode = options.mode ?? 'review';
+    const projectBin = fileURLToPath(new URL('../bin', import.meta.url));
+    const path = [projectBin, dirname(process.execPath), ...(process.env.PATH || '').split(delimiter).filter(isAbsolute)];
+    args.push('--env', 'RWS_CATCH_UP_MODE=' + mode, '--env', 'PATH=' + path.join(delimiter), '--shell=none');
+    if (options.focus) args.push('--env', 'RWS_CATCH_UP_FOCUS=' + options.focus);
+    // Keep the review in the launched process's workspace instead of an existing service.
+    if (tool === 'opencode') cmd.push('--standalone', '--prompt');
+    cmd.push(mode === 'brief' ? briefingPrompt : catchUpPrompt);
+    selection.mode = mode;
+  }
+  const made = call(['run', '-s', sessionId, ...args, '--label', options.catchUp ? 'Catch me up' : tool, '--json', '--', ...cmd]);
   const result = { sessionId, hostId, blockId: fullId(made.block_ids?.[0], 'block'), tool, folder };
   const info = terminal(result, 'process');
   if (info.last_exit != null)
     throw new Error('Agent exited during launch. Check the new Rex tab and login PATH.');
-  return result;
+  return { ...result, ...selection };
 }
 
 function inspect(blockId) {
@@ -189,7 +205,7 @@ function foreground(target) {
   }
   const names = [p.name, p.path, p.invoked_path].filter(Boolean).map((x) => basename(x));
   if (
-    !tools.has(target.tool) ||
+    !registeredTools.has(target.tool) ||
     !names.some(
       (name) => name === target.tool || (target.tool === 'claude' && name === 'claude-code'),
     )
@@ -223,7 +239,7 @@ function registrationKey(a) {
 export function register(ws, { tool, threadId, blockId }) {
   if (
     ws.archived ||
-    !tools.has(tool) ||
+    !registeredTools.has(tool) ||
     typeof threadId !== 'string' ||
     !/^[A-Za-z0-9_.-]{1,200}$/.test(threadId)
   ) {
@@ -337,31 +353,115 @@ export function selectBlock(ws, blockId) {
   return { sessionId, windowId: fullId(block.window_id, 'window'), blockId };
 }
 
-export function showPanel(ws, split = false) {
-  assertHost(ws, server());
-  if (ws.panelBlockId) {
-    const blocks = call(['block', 'ls', '-s', fullId(ws.sessionId, 'session'), '--json']).blocks;
-    const panel = blocks.find(
-      (b) =>
-        b.block_id === ws.panelBlockId &&
-        b.window_id &&
-        b.creator_name === 'com.superlogical.terminal',
-    );
-    if (panel) {
-      call(['focus', '-s', ws.sessionId, fullId(panel.block_id, 'block')]);
-      return selectBlock(ws, panel.block_id);
-    }
+const viewEntry = fileURLToPath(new URL('../bin/rws', import.meta.url));
+
+function viewBlock(sessionId, blockId, hostId) {
+  const view = call(['session', 'inspect', sessionId, '--json']);
+  if (view.session_id !== sessionId) throw Error('Workspace session changed. Reopen it.');
+  for (const tab of view.windows) {
+    const blocks = tab.layers.flatMap((layer) => layer.blocks);
+    const block = blocks.find((b) => b.block_id === blockId);
+    if (!block || block.creator_name !== 'com.superlogical.terminal') continue;
+    if (block.host_id && block.host_id !== hostId) continue;
+    const windowId = fullId(tab.window_id, 'window');
+    const defaultTab = blocks.length === 1 && tab.label === 'Window ' + windowId.slice(-8);
+    return { target: { sessionId, windowId, blockId }, defaultTab, label: block.label };
   }
-  const result = launchView(ws, 'panel', split);
-  return selectBlock(ws, result.blockId);
 }
 
-export function launchView(ws, view, split = false) {
-  if (!['panel', 'dashboard'].includes(view)) throw new Error('Unknown view.');
+// --shell=none makes Node the terminal child, even when the viewer has helpers.
+// A restored terminal may have exactly the same ID and label but run a shell.
+function viewProcess(target, starting = false) {
+  const info = terminal(target, 'process');
+  if (info.last_exit != null) return null;
+  const p = info.child ?? info.foreground;
+  // A just-created block can precede its first process snapshot.
+  if (!p && starting) return viewProcess(target);
+  if (!Number.isSafeInteger(p?.pid) || p.pid < 1) throw Error('Cannot verify the Rex view process.');
+  if (p.name !== 'node' || (p.script && p.script !== viewEntry)) return null;
+  return p;
+}
+
+function showView(ws, key, split) {
+  if (ws.archived) throw Error('Restore this workspace first.');
+  const sessionId = fullId(ws.sessionId, 'session');
+  const live = server();
+  assertHost(ws, live);
+  const prior = ws[key + 'Process'];
+  const saved = ws[key + 'BlockId'];
+  const remember = (blockId, pid) => {
+    ws[key + 'Process'] = { sessionId, blockId, instanceId: live.instanceId, pid };
+  };
+  if (saved) {
+    const existing = viewBlock(sessionId, fullId(saved, 'block'), live.hostId);
+    if (existing) {
+      try {
+        const p = viewProcess(existing.target);
+        // Pre-upgrade panels only recorded their block ID. Require a matching script.
+        const matches = prior
+          ? prior.blockId === saved &&
+            prior.sessionId === sessionId &&
+            prior.instanceId === live.instanceId &&
+            prior.pid === p?.pid
+          : key === 'panel' &&
+            existing.label === 'RWS panel' &&
+            p?.script === viewEntry &&
+            p.cwd === ws.folder;
+        if (p && matches) {
+          call(['focus', '-s', sessionId, saved]);
+          remember(saved, p.pid);
+          return selectBlock(ws, saved);
+        }
+      } catch (err) {
+        // Recover from a close during inspection or focus. A transient Rex error
+        // against a still-present tab must not launch a duplicate.
+        if (viewBlock(sessionId, saved, live.hostId)) throw err;
+      }
+    }
+  }
+  const dashboard = key === 'dashboard';
+  const { blockId } = launchView(ws, dashboard ? 'dashboard_rex' : 'panel', split);
+  const created = viewBlock(sessionId, blockId, live.hostId);
+  if (!created) throw Error('The Rex view closed during startup.');
+  const p = viewProcess(created.target, true);
+  if (!p) throw Error('The Rex view process exited or changed during startup.');
+  remember(blockId, p.pid);
+  if (!split && created.defaultTab) {
+    try {
+      // Rex has no conditional rename. Recheck for a rename, split or move.
+      const current = viewBlock(sessionId, blockId, live.hostId);
+      if (current?.defaultTab && current.target.windowId === created.target.windowId) {
+        call(['api', 'call', '-s', sessionId, 'session.set_window_label', '-'], {
+          window_id: created.target.windowId,
+          label: dashboard ? 'RWS Dashboard' : 'RWS Panel',
+        });
+      }
+    } catch {
+      // The block is usable even if this Rex version cannot label its window.
+    }
+  }
+  return created.target;
+}
+
+export function showPanel(ws, split = false) {
+  return showView(ws, 'panel', split);
+}
+
+export function showDashboard(ws) {
+  return showView(ws, 'dashboard', false);
+}
+
+export function launchView(ws, view, split = false, address) {
+  const commands = {
+    panel: ['panel', ws.id],
+    dashboard: ['dashboard', ws.id, '--open'],
+    dashboard_rex: ['dashboard', ws.id, '--rexweb'],
+    chrome: ['chrome', address],
+  };
+  if (!Object.hasOwn(commands, view)) throw new Error('Unknown view.');
   const args = workspaceArgs(ws);
   const sessionId = fullId(ws.sessionId, 'session');
   assertHost(ws, server());
-  const entry = new URL('../bin/rws', import.meta.url);
   const made = call([
     'run',
     '-s',
@@ -369,15 +469,13 @@ export function launchView(ws, view, split = false) {
     ...args,
     ...(split ? ['--split=right', '--ratio', '36', '--focus=false'] : []),
     '--label',
-    'RWS ' + view,
+    view === 'dashboard_rex' ? 'RWS Dashboard' : view === 'chrome' ? 'Chrome' : 'RWS ' + view,
     '--json',
     '--shell=none',
     '--',
     process.execPath,
-    fileURLToPath(entry),
-    view,
-    ws.id,
-    ...(view === 'dashboard' ? ['--open'] : []),
+    viewEntry,
+    ...commands[view],
   ]);
   return { sessionId, blockId: fullId(made.block_ids?.[0], 'block') };
 }

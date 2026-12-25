@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Finding your project in Rex</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4ef;color:#192e32;font:16px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+main{max-width:1070px;margin:auto;padding:44px 30px}header,nav,.head,.side,.toolbar,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,small,.head,footer{font-size:13px}header strong,.tag,.head{font-weight:650;letter-spacing:1.3px;font-size:11px;text-transform:uppercase}
+header span,small,footer{color:#516663}h1{font-size:clamp(30px,4vw,44px);font-weight:610;letter-spacing:-1.8px;margin:11px 0 6px;line-height:1.12}
+p{margin:0;color:#425958}nav{justify-content:flex-start;margin:28px 0 16px;gap:7px;flex-wrap:wrap}
+button{font:inherit;font-size:14px;cursor:pointer;color:#324944;border:1px solid #d1d8d2;border-radius:8px;background:#fff;padding:10px 16px}
+button[aria-pressed=true]{background:#0b6254;color:white;border-color:#0b6254}
+.frame{display:grid;grid-template-columns:260px 1fr;min-height:342px;overflow:hidden;border-radius:15px;border:1px solid #ccd6ce;box-shadow:0 6px 20px #122e2910;background:white}
+aside{padding:22px 15px;background:#172e32;color:#e4eeeb}
+.head{padding:0 9px;color:#abbbb8;justify-content:flex-start;gap:7px;margin-bottom:27px}
+.circle{width:8px;height:8px;border-radius:9px;background:#79cdb1;display:inline-block}
+.side{margin-top:22px;font-weight:550;font-size:15px;padding:0 10px}
+.side span{margin-left:auto;font-size:11px;letter-spacing:.45px;color:#93e8c4}
+.tab{padding:9px 10px 9px 28px;margin:4px 0;border-radius:7px;color:#c1d0ce;font-size:14px}
+.live{color:white;background:#315257}
+article{padding:25px 27px;min-width:0}
+.toolbar{font-size:13px;color:#586866;margin-bottom:20px}
+.tag{color:#185949;background:#e6f3ec;border-radius:6px;padding:5px 9px;text-align:center;font-size:10px}
+h2{font-size:23px;letter-spacing:-.6px;font-weight:620;margin:0 0 7px;line-height:1.2}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:17px 0 14px}
+.card{background:#f3f5f3;border:1px solid #e0e6e0;border-radius:11px;padding:15px}
+.card strong{display:block;margin:3px 0 6px;font-size:17px;letter-spacing:-.25px}
+.card p{font-size:14px}
+.attention{background:#fff3dc;border-color:#f2dbb2}.tip{font-size:14px;color:#425958}
+.explain{display:grid;grid-template-columns:1fr 1fr 1fr;gap:25px;margin:28px 0}
+.explain b{font-size:15px}.explain p{margin-top:5px;font-size:14px}
+footer{border-top:1px solid #d8ded6;padding-top:15px;flex-wrap:wrap;justify-content:flex-start;gap:9px 22px}
+kbd{font:600 14px system-ui;color:#143c37;margin-right:4px;white-space:nowrap}
+@media(max-width:740px){main{padding:24px 16px}.frame,.grid,.explain{grid-template-columns:1fr}.head{margin-bottom:8px}.side{margin-top:9px}.tab{padding:6px 12px 6px 27px;margin:2px 0}article,aside{padding:17px}nav button{font-size:13px;padding:9px}.explain{gap:14px}header{flex-wrap:wrap}}
+</style>
+<main>
+<header><strong>Rex &nbsp; / &nbsp; Workspaces</strong><span>Interactive diagram · example names · no live actions</span></header>
+<h1>Finding your project in Rex</h1>
+<p>Rex groups the open tabs and panes. RWS keeps project history, sources and decisions.</p>
+<nav aria-label="Compare layouts">
+<button aria-pressed="true">1 &nbsp; Mixed work</button>
+<button aria-pressed="false">2 &nbsp; Linked project</button>
+<button aria-pressed="false">3 &nbsp; Session menu</button>
+</nav>
+<div class="frame" aria-live="polite">
+<aside><div class="head"><i class="circle"></i> Rex sessions</div><div id="tree"></div></aside>
+<article><div class="toolbar"><span id="where"></span><span id="state" class="tag"></span></div>
+<h2 id="title"></h2><p id="intro"></p><div class="grid" id="cards"></div><p class="tip" id="tip"></p></article>
+</div>
+<div class="explain">
+<div><b id="one"></b><p id="detail1"></p></div>
+<div><b id="two"></b><p id="detail2"></p></div>
+<div><b id="three"></b><p id="detail3"></p></div>
+</div>
+<footer><span><kbd>⌃⌘J</kbd> Workspace menu</span><span><kbd>⌘K</kbd> Change session</span><span><kbd>⌘⇧P</kbd> Command palette</span><span><kbd>⌘.</kbd> Activity</span><span><kbd>⌥⌘F</kbd> Tab filter</span><span><kbd>⌘/</kbd> Sidebar</span></footer>
+</main>
+<script>
+const views=[
+{
+ tree:[['General session','', 'Two Codex panes','Project shell'],['Project session','Linked','Terminal']],
+ active:'Two Codex panes',where:'General session  /  Tab 1',state:'Standalone',
+ title:'One tab can contain two different projects',
+ intro:'The project folder is open here, but the workspace points to a different Rex session.',
+ cards:[['Pane 1','Codex · project folder','Working in the same folder does not attach this pane to the RWS session.'],['Pane 2','Codex · another folder','Moving the whole tab would take this pane along too.']],
+ tip:'“Linked” appears only in this diagram. Press ⌃⌘J to check the current session in Rex.',
+ steps:[['Session','A group of live tabs under one Rex sidebar heading.'],['Tab and pane','A tab can hold several panes. Each terminal can use a different working directory.'],['Workspace','The durable record. RWS remembers one current Rex session ID and can track several folders.']]
+},{
+ tree:[['General session','', 'Two Codex panes','Project shell'],['Project session','Linked','Dashboard','Research','Implementation']],
+ active:'Dashboard',where:'Project session  /  Dashboard',state:'Linked project',
+ title:'Use the project session as your starting point',
+ intro:'Leave the mixed tab in place. Open the dashboard once, then launch fresh agents from the project.',
+ cards:[['Project','Catch me up','Get a briefing or review proposed changes. Choose the engine and optional focus.'],['Working folders','Launch agent','Select the research folder or implementation repository. Both tabs can live in this session.']],
+ tip:'Press ⌃⌘J and choose Open project dashboard to return to the existing tab. Choose Show project panel for a right split.',
+ steps:[['1  Open','Use ⌘⇧P and choose RWS · Open dashboard in Rex… Select the workspace.'],['2  Connect','In Project, attach folders and enable the file and Codex history options you want.'],['3  Return','Use ⌘K to select the project session. Use the sidebar to return to the dashboard or agent.']]
+},{
+ tree:[['General session','', 'Two Codex panes','Project shell'],['Project session','Linked','RWS Dashboard','Research','Implementation']],
+ active:'Two Codex panes',where:'General session  /  Tab 1',state:'⌃⌘J · Standalone',
+ title:'Choose how much to bring into the project',
+ intro:'Press Control + Command + J. If you only need a quick answer, keep the session standalone. No setup is required.',
+ cards:[['Open the suggested project','Keep this session separate','Switch to the linked session. The two running agents stay here.'],['Link this session…','Use it for future launches','Review all folders before confirming. A previous session stays open and its agents detach.']],
+ tip:'Move this tab to a workspace… takes both panes along. For just one of these agents, consider launching a new agent from the linked session.',
+ steps:[['Create a workspace','Start from the focused folder or choose another folder. Other pane folders stay separate.'],['Show project panel','In a linked session, see decisions and changed sources. Press o for the dashboard or c for catch-up.'],['Unlink this session','Keep your tabs open and the project history intact. Separately enabled folder history keeps its own settings.']]
+}];
+const put=(id,value)=>document.getElementById(id).textContent=value;
+const buttons=[...document.querySelectorAll('button')];
+function draw(i){
+ const v=views[i];
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+ for(const key of ['where','state','title','intro','tip'])put(key,v[key]);
+ document.getElementById('tree').innerHTML=v.tree.map(([name,tag,...tabs])=>'<div class="side">⌄ &nbsp;'+name+'<span>'+tag+'</span></div>'+tabs.map(t=>'<div class="tab '+(t===v.active?'live':'')+'">'+t+'</div>').join('')).join('');
+ document.getElementById('cards').innerHTML=v.cards.map(([name,title,body],j)=>'<div class="card '+(!i&&j?'attention':'')+'"><small>'+name+'</small><strong>'+title+'</strong><p>'+body+'</p></div>').join('');
+ v.steps.forEach(([label,text],j)=>{put(['one','two','three'][j],label);put('detail'+(j+1),text)});
+}
+buttons.forEach((button,i)=>button.onclick=()=>draw(i));
+draw(0);
+</script>
+</html>

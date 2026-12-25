@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   lstatSync,
+  symlinkSync,
   mkdtempSync,
   rmSync,
   renameSync,
@@ -15,6 +16,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { browsers } from './web.mjs';
 import { rexBin } from '../rex/adapter.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url)).replace(/\/$/, '');
@@ -22,7 +24,9 @@ const start = '\n-- BEGIN rex-workspaces ',
   end = '\n-- END rex-workspaces\n';
 const hash = (text) => createHash('sha256').update(text).digest('hex');
 
-export function build(text, preview, remove) {
+const binding = 'rex.bind("ctrl+cmd+j", "rws_workspace")';
+
+export function build(text, preview, remove, { rexweb = false, chrome = false, inline = false, module = false, shortcut } = {}) {
   const offset = text.indexOf(start);
   if (offset !== -1) {
     const first = text.indexOf('\n', offset + start.length);
@@ -34,6 +38,7 @@ export function build(text, preview, remove) {
       hash(text.slice(first + 1, last)) !== text.slice(offset + start.length, first)
     )
       throw Error('The managed palette section was edited. Reconcile it manually first.');
+    shortcut ??= text.slice(first + 1, last).split("\n").includes(binding);
     text = text.slice(0, offset) + text.slice(last + end.length);
   } else if (text.includes('BEGIN rex-workspaces') || text.includes('END rex-workspaces')) {
     throw Error('Unrecognized palette section. Check init.lua first.');
@@ -41,18 +46,22 @@ export function build(text, preview, remove) {
   if (remove) return text;
   if (/require\s*\(?\s*['"]rws['"]/.test(text)) throw Error('Manual RWS integration already present.');
   const lua = readFileSync(join(root, 'rex/rws.lua'), 'utf8');
-  const body =
+  const setup = module && !/require\s*\(?\s*['"]rexweb['"]/.test(text)
+    ? 'if pcall(require, "rexweb") then require("rexweb").setup{key=false, rws_node=' +
+      JSON.stringify(process.execPath) + ', rws_web=' + JSON.stringify(join(root, 'integrations/web.mjs')) + '} end\n'
+    : '';
+  const body = setup +
     'do\nlocal install = (function()\n' +
     lua +
     '\nend)()\ninstall(' +
-    [process.execPath, root, preview].map((x) => JSON.stringify(x)).join(', ') +
-    ')\nend';
+    [process.execPath, root, preview, rexweb || inline, chrome].map((x) => JSON.stringify(x)).join(', ') +
+    ')\n' + (shortcut ? binding + '\n' : '') + 'end';
   return text + start + hash(body) + '\n' + body + end;
 }
 
 function run() {
   const { values } = parseArgs({
-    options: { apply: { type: 'boolean' }, remove: { type: 'boolean' }, preview: { type: 'boolean' } },
+    options: { shortcut: { type: 'boolean' }, 'no-shortcut': { type: 'boolean' }, apply: { type: 'boolean' }, remove: { type: 'boolean' }, preview: { type: 'boolean' } },
   });
   const path = resolve(
     process.env.REX_CONFIG ||
@@ -62,10 +71,16 @@ function run() {
   if (existed && !lstatSync(path).isFile())
     throw Error('Set REX_CONFIG to the regular config file directly.');
   const original = existed ? readFileSync(path, 'utf8') : '';
-  const candidate = build(original, !!values.preview, !!values.remove);
+  const web = browsers();
+  if (values.shortcut && values['no-shortcut']) throw Error('Choose one shortcut option.');
+  web.shortcut = values['no-shortcut'] ? false : values.shortcut;
+  const mod = join(dirname(path), 'rexweb');
+  web.module = web.rexweb && existsSync(join(mod, 'init.lua'));
+  const candidate = build(original, !!values.preview, !!values.remove, web);
   const temp = mkdtempSync(join(tmpdir(), 'rws-palette-'));
   try {
     const scratch = join(temp, 'init.lua');
+    if (existsSync(mod)) symlinkSync(mod, join(temp, 'rexweb'), 'dir');
     writeFileSync(scratch, candidate, { mode: 0o600 });
     const check = spawnSync(rexBin(), ['config', 'check', scratch, '--json'], {
       encoding: 'utf8',
@@ -79,7 +94,7 @@ function run() {
       );
     const info = JSON.parse(check.stdout);
     const count = (info.actions || []).filter((a) => a.name.startsWith('rws_')).length;
-    if (count !== (values.remove ? 0 : values.preview ? 10 : 8))
+    if (count !== (values.remove ? 0 : (values.preview ? 11 : 9) + Number(web.rexweb || web.inline) + Number(web.chrome)))
       throw Error('Unexpected RWS action count. No changes made.');
     console.log(
       'Validated ' + count + ' RWS actions, ' + info.bindings + ' bindings, ' + info.modes + ' modes.',

@@ -5,26 +5,36 @@ import { resolve } from 'node:path';
 import { dispatch, register, summary } from '../core/actions.mjs';
 import { get, home, list } from '../core/store.mjs';
 import { preview, migrate } from '../core/import.mjs';
+import { chromePane, dashboardPane } from '../integrations/web.mjs';
 import { serve } from '../core/server.mjs';
+import { sessionForBlock } from '../rex/adapter.mjs';
 
 const help = `Rex Workspaces • local workspace and agent companion
   rws new NAME [--folder PATH]       Create a workspace for a directory
   rws list | doctor | current
   rws tabs [--json]                   Live Rex panes by host and working folder
-  rws open ID | launch ID claude|codex [--folder PATH] | panel ID
+  rws open ID | launch ID codex|claude|pi|opencode [--folder PATH] | panel ID
   rws project ID | folder ID list|attach|detach [PATH]
+  rws organize ID [on|off] [--folder PATH]    Discover local project documents
+  rws recall ID on|off [--folder PATH]        Connect local Codex history for that folder
+  rws recall ID [FOCUS...]                  Find prior messages in connected sessions
+  rws model ID [ROLE MODEL | ROLE --clear]   Codex role preferences
+  rws launch ID codex [--role ROLE] [--model MODEL] [--folder PATH]
   rws source ID list | source ID ack|park|restore SOURCE_ID
   rws source ID input|unlink SOURCE_ID --from INPUT_ID [--section TEXT]
   rws source ID deliver|reopen SOURCE_ID
   rws source ID thread|unthread SOURCE_ID --tool TOOL --thread THREAD --turn TURN [--relation produced|reviewed|informed]
   rws brief ID [FOCUS...] | auto-context ID on|off | insights ID
+  rws catch-up ID [--brief-only | --apply]  Inspect evidence or save reviewed JSON from stdin
+  rws catch-up ID config [--tool ENGINE] [--model ID | --clear] [--mode brief|review]
+  rws catch-up ID --open [--tool ENGINE] [--model ID] [--mode brief|review] [--focus TOPIC]
   rws proposal ID accept|dismiss CANDIDATE [--scope TEXT] [--replaces DECISION_ID|keep]
   rws duplicate ID dismiss|related|keep MATCH [--keep SOURCE_ID]
   rws source ID track PATH_OR_URL [--title NAME] [--kind TYPE] [--scope TEXT]
                         [--from SOURCE_ID --relation derived|related|supersedes]
   rws conversations ID [claude|codex THREAD_ID]   Read-only conversation history
   rws browse ID | view ID PATH        Rex preview file blocks
-  rws dashboard [ID] [--open] [--port N] [--review REVIEW_ID]
+  rws dashboard [ID] [--open | --rexweb] [--port N] [--review REVIEW_ID]
   rws import --preview | import HWS_ID [--root HWS_HOME] [--folder PATH]
   rws archive ID | restore ID | rename ID NAME
   rws task ID add TITLE [--status todo|doing|waiting|done] [--detail TEXT]
@@ -35,6 +45,7 @@ const help = `Rex Workspaces • local workspace and agent companion
   rws review ID FILE | ask ID QUESTION | sketch ID TITLE [--agent AGENT_ID]
   rws agents ID | transcript ID AGENT_ID | capture ID AGENT_ID
   rws history ID [THREAD]              Imported conversations, read only
+  rws chrome URL                    Temporary development profile
   rws register --tool TOOL --thread THREAD --block BLOCK [--workspace ID]
 
 Use --json for scripts. ID accepts a unique name or . inside a managed workspace.
@@ -48,6 +59,10 @@ function workspaceName(key) {
 }
 async function main() {
   const values = [
+    'focus',
+    'mode',
+    'role',
+    'model',
     'folder',
     'kind',
     'title',
@@ -79,11 +94,21 @@ async function main() {
       ...Object.fromEntries(values.map((key) => [key, { type: 'string' }])),
       json: { type: 'boolean' },
       open: { type: 'boolean' },
+      rexweb: { type: 'boolean' },
       help: { type: 'boolean' },
       preview: { type: 'boolean' },
+      clear: { type: 'boolean' },
+      apply: { type: 'boolean' },
+      'brief-only': { type: 'boolean' },
     },
   });
   if (!cmd || cmd === 'help' || f.help) return console.log(help);
+  if (f.apply && cmd !== 'catch-up') throw Error('Use --apply only with catch-up');
+  if (cmd !== 'catch-up' && (f.mode !== undefined || f.focus !== undefined || f['brief-only']))
+    throw Error('Use --mode, --focus or --brief-only with catch-up');
+  if (cmd === 'chrome') return chromePane(ref);
+  if (f.rexweb && (cmd !== 'dashboard' || f.json || f.open))
+    throw Error('Use rws dashboard --rexweb without --open or --json.');
   if (cmd === 'tabs') {
     const { snapshot } = await import('../rex/tabs.mjs');
     if (f.json) return snapshot();
@@ -119,7 +144,25 @@ async function main() {
   }
   const resolveID = (key) => {
     if (key === '.' || !key) {
-      if (process.env.RWS_WORKSPACE) return get(process.env.RWS_WORKSPACE).id;
+      const { REX_BLOCK: block, RWS_WORKSPACE: workspace, RWS_SESSION: launchedIn } = process.env;
+      if (block) {
+        let session;
+        try {
+          session = sessionForBlock(block);
+        } catch (error) {
+          // A sandboxed review agent may have no access to the Rex socket.
+          // Its explicit launch scope is valid only while that link still exists.
+          if (!workspace || !launchedIn || get(workspace).sessionId !== launchedIn) throw error;
+          session = launchedIn;
+        }
+        const matches = list().filter(w => !w.archived && w.sessionId === session);
+        if (matches.length !== 1)
+          throw Error('No active workspace for this Rex session. Use an explicit ID from rws list.');
+        if (workspace && workspace !== matches[0].id)
+          throw Error('The workspace changed. Use an explicit ID or start a new agent.');
+        return matches[0].id;
+      }
+      if (workspace) return get(workspace).id;
       const matches = list().filter(
         (w) => !w.archived && [w.folder, ...(w.folders ?? [])].includes(process.cwd()),
       );
@@ -133,7 +176,16 @@ async function main() {
   const id = cmd === 'dashboard' && !ref ? '' : resolveID(ref);
   const call = (action, data) => dispatch({ action, id, data });
   const dashboard = async (review = f.review) => {
-    const { url } = await serve({ id, review, port: Number(f.port || 0) });
+    const { server, url } = await serve({ id, review, port: Number(f.port || 0) });
+    if (f.rexweb) {
+      try {
+        await dashboardPane(url);
+      } finally {
+        server.close();
+        server.closeAllConnections();
+      }
+      return;
+    }
     console.log(f.json ? JSON.stringify({ url }) : 'Private dashboard • Ctrl+C to stop\n' + url);
     if (f.open) {
       const child = spawn(process.platform === 'darwin' ? '/usr/bin/open' : 'xdg-open', [url], {
@@ -150,6 +202,40 @@ async function main() {
       return get(id);
     case 'project':
       return call('project');
+    case 'catch-up': {
+      const config = sub === 'config' && rest.length === 1;
+      const briefOnly = f['brief-only'];
+      const edit = f.tool !== undefined || f.mode !== undefined || f.model !== undefined || f.clear;
+      if ((rest.length && !config) || (f.focus !== undefined && (config || f.apply)) ||
+          [config, f.open, f.apply, briefOnly].filter(Boolean).length > 1 ||
+          (edit && !config && !f.open) || (f.clear && (!config || f.model !== undefined)))
+        throw Error('Use catch-up ID config to save defaults, --open for one review, or --apply for reviewed JSON.');
+      const options = { tool: f.tool, mode: f.mode, model: f.clear ? null : f.model };
+      if (config) return call(edit ? 'catch-up.set' : 'catch-up.config', options);
+      if (f.open) return call('rex.catch-up', { ...options, focus: f.focus }).lastLaunch;
+      if (!f.apply) return call('catch-up', { briefOnly, focus: f.focus });
+      if (process.stdin.isTTY) throw Error('Pipe reviewed changes as JSON to --apply');
+      let input = '';
+      for await (const part of process.stdin.setEncoding('utf8')) {
+        input += part;
+        if (input.length > 500000) throw Error('Catch-up changes are too large');
+      }
+      const { applyCatchUp } = await import('../core/catch-up.mjs');
+      return applyCatchUp(id, JSON.parse(input));
+    }
+    case 'organize':
+    case 'recall':
+      if (sub === 'on' || sub === 'off') return call(cmd + '.set', {
+        folder: f.folder === undefined ? undefined : resolve(f.folder), enabled: sub === 'on',
+      });
+      if (cmd === 'recall') return call('recall', { query: rest.join(' ') });
+      if (!sub) return call('organize.status');
+      break;
+    case 'model':
+      if (!sub && !f.clear) return get(id).agentModels ?? {};
+      if (sub && (f.clear ? rest.length === 1 : rest.length === 2))
+        return call('model.set', { role: sub, model: f.clear ? null : key });
+      break;
     case 'insights':
       return call('insights');
     case 'brief': {
@@ -198,6 +284,7 @@ async function main() {
     case 'launch':
       return call('rex.launch', {
         tool: sub,
+        role: f.role, model: f.model,
         folder: f.folder === undefined ? undefined : resolve(f.folder),
       }).lastLaunch;
     case 'open':

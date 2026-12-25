@@ -1,0 +1,14 @@
+{"MB_s": 11.68, "ack": true, "cap": 60, "cpu_pct": 62.0, "fps": 60.2, "frames": 361, "idle_pct": 20.1, "max_ms": 20.4, "median_ms": 16.6, "p95_ms": 18.0, "rate": 3, "rss_mib": 1256, "scale": 2}
+{"MB_s": 8.75, "ack": true, "cap": 45, "cpu_pct": 63.0, "fps": 45.0, "frames": 270, "idle_pct": 20.7, "max_ms": 24.4, "median_ms": 22.3, "p95_ms": 23.5, "rate": 3, "rss_mib": 1264, "scale": 2}
+{"MB_s": 5.84, "ack": true, "cap": 30, "cpu_pct": 61.0, "fps": 30.2, "frames": 181, "idle_pct": 20.0, "max_ms": 34.9, "median_ms": 33.4, "p95_ms": 34.3, "rate": 3, "rss_mib": 1265, "scale": 2}
+{"MB_s": 3.89, "ack": true, "cap": 20, "cpu_pct": 62.3, "fps": 20.0, "frames": 120, "idle_pct": 18.7, "max_ms": 51.8, "median_ms": 50.4, "p95_ms": 51.6, "rate": 3, "rss_mib": 1253, "scale": 2}
+{"MB_s": 2.98, "ack": false, "cap": 20, "cpu_pct": 61.5, "fps": 15.3, "frames": 92, "idle_pct": 20.8, "max_ms": 77.5, "median_ms": 65.2, "p95_ms": 76.5, "rate": 3, "rss_mib": 1260, "scale": 2}
+{"MB_s": 2.98, "ack": false, "cap": 30, "cpu_pct": 61.0, "fps": 15.3, "frames": 92, "idle_pct": 20.1, "max_ms": 78.2, "median_ms": 65.0, "p95_ms": 76.0, "rate": 3, "rss_mib": 1259, "scale": 2}
+{"MB_s": 2.94, "ack": false, "cap": 45, "cpu_pct": 61.0, "fps": 15.2, "frames": 91, "idle_pct": 22.6, "max_ms": 80.0, "median_ms": 65.0, "p95_ms": 75.1, "rate": 3, "rss_mib": 1261, "scale": 2}
+{"MB_s": 2.98, "ack": false, "cap": 60, "cpu_pct": 61.0, "fps": 15.3, "frames": 92, "idle_pct": 21.2, "max_ms": 78.7, "median_ms": 64.9, "p95_ms": 76.8, "rate": 3, "rss_mib": 1257, "scale": 2}
+{"MB_s": 5.86, "ack": false, "cap": 30, "cpu_pct": 62.7, "fps": 30.2, "frames": 181, "idle_pct": 26.9, "max_ms": 34.9, "median_ms": 33.3, "p95_ms": 34.6, "rate": 8, "rss_mib": 1267, "scale": 2}
+{"MB_s": 7.59, "ack": false, "cap": 45, "cpu_pct": 61.8, "fps": 39.2, "frames": 235, "idle_pct": 19.4, "max_ms": 31.6, "median_ms": 25.2, "p95_ms": 29.5, "rate": 8, "rss_mib": 1260, "scale": 2}
+{"MB_s": 7.59, "ack": false, "cap": 60, "cpu_pct": 63.9, "fps": 39.2, "frames": 235, "idle_pct": 18.8, "max_ms": 31.4, "median_ms": 25.2, "p95_ms": 29.8, "rate": 8, "rss_mib": 1267, "scale": 2}
+{"MB_s": 11.59, "ack": false, "cap": 60, "cpu_pct": 63.0, "fps": 59.7, "frames": 358, "idle_pct": 20.7, "max_ms": 19.2, "median_ms": 16.7, "p95_ms": 18.0, "rate": 14, "rss_mib": 1260, "scale": 2}
+{"MB_s": 8.68, "ack": false, "cap": 45, "cpu_pct": 63.5, "fps": 44.7, "frames": 268, "idle_pct": 19.4, "max_ms": 24.3, "median_ms": 22.4, "p95_ms": 23.8, "rate": 14, "rss_mib": 1263, "scale": 2}
+{"MB_s": 5.87, "ack": false, "cap": 30, "cpu_pct": 60.8, "fps": 30.2, "frames": 181, "idle_pct": 20.8, "max_ms": 35.2, "median_ms": 33.3, "p95_ms": 34.5, "rate": 14, "rss_mib": 1257, "scale": 2}

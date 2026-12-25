@@ -24,7 +24,7 @@ export async function onStart(tool, env, stream, register) {
   if (!active || active.sessionId !== ws.sessionId || active.tool !== tool ||
       active.threadId !== event.session_id) return;
   const { brief } = await import('../core/brief.mjs');
-  return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: brief(ws).text } };
+  return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: brief(ws, '', env.RWS_ROLE).text } };
 }
 if (import.meta.main && process.env.REX_BLOCK && process.env.RWS_WORKSPACE) {
   try {

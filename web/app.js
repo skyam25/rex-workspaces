@@ -366,6 +366,7 @@ function sourceState(s) {
   if (s.status === 'superseded') return 'Superseded';
   if (s.freshness === 'missing') return 'Unavailable';
   if (s.delivered) return 'Delivered';
+  if (s.reviewInputs?.length) return 'Check references';
   if (s.affected) return 'Check origin';
   return { changed: 'File changed', unverified: 'Unverified', unchanged: 'Unchanged' }[s.freshness];
 }
@@ -395,14 +396,16 @@ function decisionEntry(decision, compact = false) {
 }
 function suggestions(byId) {
   if (!ws.insights || ws.archived) return '';
-  const { suggestions, duplicates, skipped, method } = ws.insights;
+  const { suggestions, duplicates, skipped, method, similarityOmitted } = ws.insights;
   const total = suggestions.length + duplicates.length;
   const title = (id) => id === 'note' ? 'Current note' : escape(byId.get(id)?.title || id);
-  const omissions = skipped.length
+  const omissions = (similarityOmitted
+    ? '<p class="hint">Checked ' + similarityOmitted + ' more files for decisions and exact copies only.</p>'
+    : '') + (skipped.length
     ? '<details><summary>Not analyzed · ' + skipped.length + '</summary>' +
       skipped.map((item) => '<p class="hint">' + title(item.id) + ' · ' +
         escape(item.reason) + '</p>').join('') + '</details>'
-    : '';
+    : '');
   if (!total) return omissions;
   return '<details class="suggestions"><summary>Review suggestions · ' + total + '</summary>' +
     suggestions.map((item) => btn('consider',
@@ -479,6 +482,7 @@ async function previewBrief() {
   modal(
     'Session context',
     '<p>With the SessionStart hook installed, this workspace can send a brief to Claude Code or Codex when you start a session in Rex.</p>' +
+      (ws.recallFolders?.length ? '<p class="hint">' + recallHint + '</p>' : '') +
       '<p class="hint">Preview based on current project information</p>' +
       '<pre class="brief">' + escape(brief.text) + '</pre>' +
       '<p class="hint">Changes apply to future sessions in this workspace only.</p>',
@@ -486,6 +490,119 @@ async function previewBrief() {
     ws.autoContext ? 'Turn off automatic context' : 'Enable automatic context',
   );
 }
+const recallHint = 'For past chats, the startup brief shares only counts and references. Agents can request excerpts with <code>rws recall</code>.';
+
+function sessionDetails(id, session) {
+  const key = '<code class="hint">' + escape(id) + '</code>';
+  if (!session) return '<strong>Unavailable in local Rex</strong>' + key;
+  const folders = [...new Set(session.folders)];
+  return '<strong>' + escape(session.label || 'Untitled session') + '</strong>' + key +
+    '<span>' + session.tabs + (session.tabs === 1 ? ' tab' : ' tabs') + ' · ' +
+    session.panes + (session.panes === 1 ? ' pane' : ' panes') + '</span>' +
+    (folders.length > 1 ? '<strong class="mixed">Multiple folders. Check that the whole session belongs here.</strong>' : '') +
+    folders.map((path) => '<span class="hint">' + escape(path) + '</span>').join('');
+}
+async function manageSessions() {
+  const workspace = ws;
+  modal('Rex session', '<p role="status">Loading local sessions…</p>');
+  const loading = dialog.querySelector('[role=status]');
+  let inventory, failure;
+  try {
+    inventory = await api('rex.sessions');
+  } catch (error) {
+    // A saved link can still be removed while the local Rex server is offline.
+    failure = error;
+    inventory = { linkedId: workspace.sessionId, sessions: [] };
+  }
+  if (!dialog.open || !loading.isConnected) return;
+  const { linkedId, sessions, hostId, instanceId } = inventory;
+  const current = sessions.find((s) => s.sessionId === linkedId);
+  const others = sessions.filter((s) => s.sessionId !== linkedId);
+  const linked = linkedId ? '<h3>Linked session</h3><div class="rex-session">' +
+    sessionDetails(linkedId, current) + '</div>' : '';
+  const choices = others.map((s) =>
+    '<div class="rex-session">' + sessionDetails(s.sessionId, s) +
+    (s.linkedName != null ? '<span class="hint">Linked to ' + escape(s.linkedName) + '</span>' :
+      '<button type="button" class="btn" data-session="' + escape(s.sessionId) + '">Choose</button>') +
+    '</div>').join('');
+  modal('Rex session',
+    '<p>Choose one local session for future agent launches in ' + escape(workspace.name) +
+    '. Linking leaves folders and chat history settings unchanged.</p>' +
+    (linked ? linked + '<button type="button" class="link" data-unlink>Unlink session</button>' : '') +
+    (failure ? '' : choices ? '<h3 class="rex-options">Local sessions</h3>' + choices :
+      '<p class="hint">No ' + (linkedId ? 'other ' : '') + 'local sessions found.</p>'));
+  if (failure) problem(failure);
+  function confirmChange(next) {
+    const action = !next ? 'Unlink session' : linkedId ? 'Replace link' : 'Link session';
+    modal(action + '?',
+      '<p>Workspace · ' + escape(workspace.name) + '</p>' + linked +
+      (next ? '<h3>New launch destination</h3><div class="rex-session">' +
+        sessionDetails(next.sessionId, next) + '</div>' : '') +
+      (linkedId ? '<p>Agents in the previously linked session will detach from this workspace. Existing tabs stay open. Running programs and dashboards keep their original settings.</p>' : ''),
+      () => {
+        if (workspace !== ws) throw Error('Workspace changed. Reopen the session list.');
+        return next ? mutate('rex.link', {
+          sessionId: next.sessionId, version: next.version, previous: linkedId, hostId, instanceId,
+        }) : mutate('rex.unlink', { previous: linkedId });
+      }, action);
+    dialog.querySelector('[data-cmd=close]').focus();
+  }
+  for (const button of dialog.querySelectorAll('[data-session]')) {
+    const target = others.find((s) => s.sessionId === button.dataset.session);
+    if (target) button.onclick = () => confirmChange(target);
+  }
+  dialog.querySelector('[data-unlink]')?.addEventListener('click', () => confirmChange(null));
+  dialog.querySelector('[data-cmd=close]').focus();
+}
+
+function projectFolder(path, index) {
+  const toggle = (cmd, label, folders) => ws.archived ? '' : btn(cmd,
+    '<i aria-hidden="true"></i>' + label, 'organize-toggle', path,
+    'aria-pressed="' + !!folders?.includes(path) + '" aria-label="' + label + ' · ' + escape(path) + '"');
+  return '<div class="project-folder">' + icon('folder') +
+    '<span>' + escape(path) + (index ? '' : '<small>Primary folder</small>') +
+    toggle('organize', 'Auto-organize', ws.organizedFolders) +
+    toggle('recall', 'Connect Codex history', ws.recallFolders) + '</span>' +
+    (index && !ws.archived ? mini('detach', 'close', 'Detach ' + escape(path), path) : '') +
+    '</div>';
+}
+
+function sourceGroups(items, sourceRow) {
+  const groups = new Map();
+  for (const item of items) {
+    const label = needsCheck(item) ? 'Needs review' : item.delivered ? 'Delivered' :
+      item.category || (item.automatic ? 'Other files' : 'Tracked manually');
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(item);
+  }
+  const order = (name) => name === 'Needs review' ? 0 : name === 'Delivered' ? 2 : 1;
+  const section = (key, label, total, open, body) =>
+    '<details class="source-group" data-group="' + escape(key) + '"' +
+      (open ? ' open' : '') + '><summary>' + escape(label) + count(total) + '</summary>' +
+      body + '</details>';
+  return [...groups].sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b))
+    .map(([label, rows]) => {
+      const open = label === 'Needs review' ? rows.length <= 10 : label !== 'Delivered' && items.length <= 10;
+      rows.sort((a, b) => (a.topic || '').localeCompare(b.topic || '') || a.title.localeCompare(b.title));
+      const topics = Map.groupBy(rows, (s) => s.topic || 'Other');
+      const nested = rows.length > 10 && topics.size > 1 && topics.size <= rows.length / 2;
+      return section(label, label, rows.length, open, nested
+        ? [...topics].map(([topic, sources]) => section(JSON.stringify([label, topic]), topic,
+            sources.length, false, sources.map(sourceRow).join(''))).join('')
+        : rows.map(sourceRow).join(''));
+    }).join('');
+}
+
+function organizationStatus() {
+  const { newCount, changedCount, warnings = [] } = ws.organization || {};
+  const changes = [newCount && newCount + ' new', changedCount && changedCount + ' changed']
+    .filter(Boolean).join(' · ');
+  return (changes ? '<p class="hint">' + escape(changes) + '</p>' : '') +
+    (warnings.length ? '<details class="scan-warnings"><summary>Folder warnings · ' +
+      warnings.length + '</summary>' + warnings.map((warning) =>
+        '<p class="hint">' + escape(warning) + '</p>').join('') + '</details>' : '');
+}
+
 function project() {
   const byId = new Map(ws.sources.map((s) => [s.id, s]));
   const current = ws.sources.filter((s) => !s.parked && s.status !== 'superseded');
@@ -493,7 +610,8 @@ function project() {
   const parked = ws.sources.filter((s) => s.parked);
   const sourceRow = (s) => {
     const origin = byId.get(s.from);
-    const detail = [s.kind, s.scope, origin && relations[s.relation] + ' ' + origin.title];
+    const detail = [s.topic !== s.scope && s.topic, s.kind, s.scope, origin && relations[s.relation] + ' ' + origin.title,
+      s.references?.length && s.references.length + ' linked'];
     return btn(
       'source',
       icon(/^https?:/i.test(s.path) ? 'arrow' : 'Outputs') +
@@ -504,42 +622,41 @@ function project() {
     );
   };
   const collapsed = (label, items) => items.length
-    ? '<details><summary>' + label + ' · ' + items.length + '</summary>' +
+    ? '<details data-group="' + label + '"><summary>' + label + ' · ' + items.length + '</summary>' +
       items.map(sourceRow).join('') + '</details>'
     : '';
-  const sources =
+  const grouped = ws.organizedFolders?.length || current.some((s) => s.automatic);
+  const sources = organizationStatus() +
     '<p class="hint">Files stay in place. Refresh to check for changes. Web links are never fetched.</p>' +
-    current.sort((a, b) => Number(needsCheck(b)) - Number(needsCheck(a))).map(sourceRow).join('') +
+    (grouped ? sourceGroups(current, sourceRow) :
+      current.sort((a, b) => Number(needsCheck(b)) - Number(needsCheck(a))).map(sourceRow).join('')) +
     collapsed('Superseded', prior) + collapsed('Parked', parked);
-  const folders = [ws.folder, ...ws.folders]
-    .map((path, index) =>
-      '<div class="project-folder">' + icon('folder') +
-      '<span>' + escape(path) + (index ? '' : '<small>Primary folder</small>') + '</span>' +
-      (index && !ws.archived ? mini('detach', 'close', 'Detach ' + escape(path), path) : '') +
-      '</div>',
-    )
-    .join('');
-  const conversations = ws.conversations
-    .map((a) =>
-      btn(
-        'conversation',
-        icon('Agents') + '<span>' + escape(titleCase(a.tool)) + ' · ' + escape(a.threadId) +
-          '<em>' + escape([a.source, a.folder].filter(Boolean).join(' · ')) +
-          '</em></span><time>' + date(a.lastSeen || a.firstSeen) + '</time>',
-        'line',
-        threadKey(a),
-      ),
-    )
-    .join('');
+  const folders = [ws.folder, ...ws.folders].map(projectFolder).join('');
+  const conversations = ws.conversations.map((a) => {
+    const origin = a.source === 'local' ? 'Local Codex history' : a.source;
+    const title = a.title || titleCase(a.tool) + ' · ' + a.threadId;
+    const detail = [origin, a.folder, a.title && a.threadId].filter(Boolean).join(' · ');
+    return btn('conversation', icon('Agents') + '<span>' + escape(title) + '<em>' +
+      escape(detail) + '</em></span><time>' + date(a.lastSeen || a.firstSeen) + '</time>',
+      'line', threadKey(a));
+  });
+  const historyRows = conversations.length > 10
+    ? conversations.slice(0, 6).join('') + '<details data-group="older-chats"><summary>Earlier conversations · ' +
+      (conversations.length - 6) + '</summary>' + conversations.slice(6).join('') + '</details>'
+    : conversations.join('');
   return (
     '<section class="project"><div class="row heading"><h1>' + escape(ws.name) + '</h1>' +
-    (ws.archived ? '<small>Archived</small>' : add('launch', 'Launch agent')) +
+    (ws.archived ? '<small>Archived</small>' : '<div class="actions">' +
+      btn('catch-up', 'Catch me up', 'btn') + add('launch', 'Launch agent') + '</div>') +
     '</div><div class="project-grid"><div>' +
     group('Sources', suggestions(byId) + sources, ws.archived ? '' : add('track', 'Track source')) +
     group(
       'Conversation history',
       '<p class="hint">Read-only references. Recent messages need a matching local transcript.</p>' +
-        (conversations || '<p class="hint">Register Claude or Codex sessions to keep them here.</p>'),
+        (ws.recallFolders?.length ? '<p class="hint">' + recallHint + '</p>' : '') +
+        (historyRows || '<p class="hint">' + (ws.recallFolders?.length
+          ? 'No matching conversations found in the connected folders.'
+          : 'Connect Codex history in Working folders to find previous chats.') + '</p>'),
       btn('page', 'Agents ' + icon('arrow'), 'link', 'Agents'),
     ) +
     '</div><aside>' +
@@ -552,8 +669,15 @@ function project() {
     ) +
     group(
       'Working folders',
-      folders,
+      folders + (ws.archived ? '' : '<p class="hint">Auto-organize reads supported files in this folder and its subfolders. Turning it off keeps tracked sources.</p>' +
+        '<p class="hint">Codex history connects local chats started in this exact folder. Agents can request excerpts.</p>'),
       ws.archived ? '' : btn('attach', icon('plus') + 'Attach folder', 'link'),
+    ) +
+    group(
+      'Rex session',
+      '<p class="hint">' + (ws.sessionId ? 'Linked · <code>' + escape(ws.sessionId) + '</code>' :
+        'No session linked') + '</p>',
+      ws.archived ? '' : btn('sessions', ws.sessionId ? 'Manage link' : 'Link session', 'link'),
     ) +
     group(
       'Decisions',
@@ -574,7 +698,8 @@ function trackSource(parent = '') {
     input('path', 'File path or web link', '', 'docs/requirements.md or https://…') +
       '<p class="hint">Use an absolute path for a linked folder. Tracking an existing source keeps its original details.</p>' +
       input('title', 'Title (optional)', '', 'Activation requirements', false) +
-      input('kind', 'Kind (optional)', '', 'PRD, meeting, analysis…', false) +
+      input('kind', 'Kind (optional)', '', 'Shared original, meeting, analysis…', false) +
+      '<p class="hint">For a shared source of truth, use “Shared original” and set its scope. RWS keeps the link without copying the page.</p>' +
       input('scope', 'Scope (optional)', '', 'Invited users', false) +
       (ws.sources.length
         ? select('from', 'Existing source', { '': 'No connection', ...options }, parent) +
@@ -660,12 +785,22 @@ function showSource(id, citation) {
   });
   const linkInput = (label, item) =>
     link((s.changedInputs?.includes(item.id) ? 'Check · ' : '') + label, item);
+  const refs = new Map((s.references || []).map((item) => [item.id, item]));
+  for (const item of s.reviewInputs || []) refs.set(item.id, item);
+  const mentions = ws.sources.filter((item) => item.references?.some((ref) => ref.id === id));
+  const inferred = refs.size || mentions.length
+    ? '<h3>File references</h3>' +
+      [...refs.values()].map((item) => link(s.reviewInputs?.some((input) => input.id === item.id)
+        ? 'Check reference' : 'References', item)).join('') +
+      mentions.map((item) => link('Referenced by', item)).join('')
+    : '';
   const canReview =
     !ws.archived && !s.delivered && s.status !== 'superseded' && s.freshness !== 'missing' &&
     !missingOrigin && needsCheck(s);
   modal(
     s.title,
-    '<p class="hint">' + escape([s.kind, s.scope, sourceState(s)].filter(Boolean).join(' · ')) +
+    '<p class="hint">' + escape([s.automatic && 'Auto-organized', s.category, s.topic !== s.scope && s.topic,
+      s.kind, s.scope, sourceState(s)].filter(Boolean).join(' · ')) +
       '</p><p>' + (/^https?:\/\//i.test(s.path)
         ? '<a href="' + escape(s.path) + '" target="_blank" rel="noreferrer">' + escape(s.path) + '</a>'
         : escape(s.path)) + '</p>' +
@@ -686,6 +821,7 @@ function showSource(id, citation) {
       related.map((item) => link(reverse[item.relation], item)).join('') +
       ws.sources.filter((item) => item.inputs?.some((input) => input.id === id))
         .map((item) => link('Used by', item)).join('') +
+      inferred +
       threadLinks(s) +
       (ws.archived || s.parked || s.status === 'superseded' ? '' : '<p class="actions source-actions">' +
         (s.delivered ? '' : folderButton('inputs', 'Manage inputs', id, 'link')) +
@@ -853,6 +989,12 @@ function content() {
 }
 
 function draw() {
+  const sameProject = page === 'Project' && ws && view.dataset.project === selected;
+  const scroll = sameProject ? view.scrollTop : 0;
+  const groups = new Map(sameProject
+    ? [...view.querySelectorAll('details[data-group]')].map((d) => [d.dataset.group, d.open])
+    : []);
+  view.dataset.project = page === 'Project' && ws ? selected : '';
   shell();
   const expanded = view.querySelector('.suggestions[open]')?.dataset.project === selected;
   view.scrollTop = 0;
@@ -867,6 +1009,10 @@ function draw() {
       disclosure.dataset.project = selected;
       disclosure.open = expanded;
     }
+    for (const group of view.querySelectorAll('details[data-group]')) {
+      if (groups.has(group.dataset.group)) group.open = groups.get(group.dataset.group);
+    }
+    view.scrollTop = scroll;
     return;
   }
   const original = ws.id;
@@ -878,6 +1024,23 @@ function draw() {
     back: () => navigate('Reviews').catch(problem),
   });
 }
+// A background refresh must never replace a draft or a newer navigation.
+window.addEventListener('focus', async () => {
+  const project = ws;
+  const request = navigation;
+  const current = () => request === navigation && project === ws && page === 'Project' &&
+    !dialog.open && !document.hidden && !menu && !ws?.archived &&
+    (ws?.organizedFolders?.length || ws?.recallFolders?.length);
+  if (!current()) return;
+  try {
+    const result = await api('project');
+    if (!current()) return;
+    ws = result;
+    draw();
+  } catch (error) {
+    if (current()) problem(error);
+  }
+});
 // Commit the selection and its data together. A slow folder check must never
 // replace a newer workspace, even when the user switches away and back.
 async function reload(next = page, item = review, target = selected) {
@@ -1009,9 +1172,12 @@ async function agentView(id, screen = false, history = false, anchor = '') {
     : ws.agents.find((a) => a.id === id);
   if (!agent) throw Error('Conversation unavailable.');
   modal(
-    titleCase(agent.tool) + ' · ' + agent.threadId.slice(0, 8),
+    agent.title || titleCase(agent.tool) + ' · ' + agent.threadId.slice(0, 8),
     (history
-      ? '<p>' + (conversation ? 'Project' : 'Herdr') + ' history · Read only</p>'
+      ? '<p>' + (conversation?.source === 'local' ? 'Local Codex' : conversation ? 'Project' : 'Herdr') +
+        ' history · Read only</p>' +
+        (conversation?.source === 'local' ? '<p class="hint">' + escape(conversation.folder) +
+          ' · ' + escape(conversation.threadId) + '</p>' : '')
       : '<div class="actions">' +
         btn('agent', 'Transcript', 'btn', id, 'type="button"') +
         btn('screen', 'Terminal', 'btn', id, 'type="button"') +
@@ -1134,6 +1300,107 @@ function endPicker(path) {
   dialog.querySelector('.error').textContent = '';
   folder.focus();
 }
+async function catchUp() {
+  const project = ws;
+  const config = await api('catch-up.config', {}, project.id);
+  if (project !== ws || dialog.open) return;
+  const names = Object.fromEntries(Object.entries(config.engines).map(([id, engine]) =>
+    [id, engine.label + (engine.installed ? '' : ' · Not found')]));
+  const drafts = { ...config.models };
+  const options = () => {
+    const { tool, mode, model } = dialog.querySelector('form').elements;
+    return { tool: tool.value, mode: mode.value, model: model.disabled ? '' : model.value.trim() };
+  };
+  modal('Catch me up',
+    input('focus', 'Focus for this session (optional)', '', 'Weekend coverage, launch risks…', false) +
+    select('tool', 'Engine', names, config.tool) +
+    input('model', 'Model (optional)', '', '', false) +
+    '<p class="hint" id="engine-note"></p>' +
+    select('mode', 'What do you need?', { review: 'Review and propose updates', brief: 'Brief me only' }, config.mode) +
+    '<p id="review-note"></p>' +
+    '<p class="hint">The selected engine receives workspace records and uses its own account. ' +
+    (project.recallFolders?.length
+      ? 'Includes excerpts from connected Codex history.'
+      : 'No thread excerpts. Connect Codex history in Working folders to include earlier chats.') +
+    ' Shared links stay unverified.</p>' +
+    '<button type="button" class="link" id="save-review">Save as workspace default</button>' +
+    '<span class="hint" role="status" id="saved-review"></span>',
+    async ({ focus }) => {
+      if (project !== ws) throw Error('Project changed. Reopen the review.');
+      await mutate('rex.catch-up', { ...options(), focus });
+      toast('Continue in the Catch me up tab in Rex.');
+    }, 'Start review in Rex');
+  const form = dialog.querySelector('form');
+  const { tool, model, mode } = form.elements;
+  const save = form.querySelector('#save-review');
+  const status = form.querySelector('#saved-review');
+  function updateEngine() {
+    const engine = config.engines[tool.value];
+    model.closest('label').hidden = model.disabled = !engine.modelFlag;
+    model.placeholder = (tool.value === 'codex' && project.agentModels?.review) || engine.label + ' default';
+    model.value = drafts[tool.value] || '';
+    form.querySelector('#engine-note').textContent = !engine.installed
+      ? engine.label + ' CLI was not found. Install it or choose another engine.'
+      : !engine.modelFlag ? 'Uses the model configured in OpenCode.'
+      : 'Leave blank to use ' + model.placeholder + '. Changes apply to this launch unless saved.';
+    form.querySelector('[type=submit]').disabled = !engine.installed;
+  }
+  function updateMode() {
+    form.querySelector('#review-note').textContent = mode.value === 'brief'
+      ? 'Ask for an update and open questions. Skip edit proposals.'
+      : 'Review proposed changes to your local note, tasks and decisions before saving.';
+  }
+  tool.onchange = updateEngine;
+  mode.onchange = updateMode;
+  model.oninput = () => { drafts[tool.value] = model.value; };
+  form.oninput = () => { status.textContent = ''; };
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      const data = options();
+      await api('catch-up.set', data, project.id);
+      if (JSON.stringify(data) === JSON.stringify(options())) status.textContent = ' Saved';
+    } catch (e) { problem(e); }
+    finally { save.disabled = false; }
+  };
+  updateEngine();
+  updateMode();
+}
+function launchAgent() {
+  const roles = { '': 'No role', research: 'Research', product: 'Product', developer: 'Developer', review: 'Review' };
+  for (const role of Object.keys(ws.agentModels || {})) roles[role] ??= role;
+  modal(
+    'Launch agent',
+    select('tool', 'Tool', { codex: 'Codex', claude: 'Claude Code', pi: 'Pi', opencode: 'OpenCode' }, 'claude') +
+      select('folder', 'Working folder',
+        Object.fromEntries([ws.folder, ...(ws.folders || [])].map((folder) => [folder, folder])),
+        ws.folder) +
+      '<fieldset class="codex-options" hidden disabled>' + select('role', 'Role (optional)', roles, '') +
+      '<div hidden><label>Model for this role<input name="model" list="codex-models" placeholder="Codex default"></label>' +
+      '<datalist id="codex-models">' +
+      ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.3-astra']
+        .map((model) => '<option value="' + model + '"></option>').join('') +
+      '</datalist><p class="hint">Saved for this role in this workspace when you launch. Clear the field to use your Codex default.</p></div></fieldset>',
+    async ({ tool, folder, role, model }) => {
+      const project = ws;
+      if (role && model.trim() !== (project.agentModels?.[role] || '')) {
+        await api('model.set', { role, model: model.trim() }, project.id);
+        project.agentModels = { ...project.agentModels, [role]: model.trim() };
+      }
+      if (project !== ws) return;
+      await mutate('rex.launch', { tool, folder, role: role || undefined });
+      toast('Rex created the agent tab. Check it for sign-in or startup errors.');
+    },
+    'Launch in Rex',
+  );
+  const { tool, role, model } = dialog.querySelector('form').elements;
+  const fieldset = role.closest('fieldset');
+  tool.onchange = () => { fieldset.disabled = fieldset.hidden = tool.value !== 'codex'; };
+  role.onchange = () => {
+    fieldset.querySelector('div').hidden = !role.value;
+    model.value = ws.agentModels?.[role.value] || '';
+  };
+}
 async function handle(cmd, id) {
   menu = false;
   nav.classList.remove('shown');
@@ -1159,10 +1426,24 @@ async function handle(cmd, id) {
     case 'new':
       return modal(
         'New workspace',
-        input('name', 'Workspace name', '', 'Project name') + folderField(),
-        async (data) => {
+        input('name', 'Workspace name', '', 'Project name') + folderField() +
+          '<label class="organize-option"><input type="checkbox" name="organize">Auto-organize this folder</label>' +
+          '<p class="hint">Read and group supported files in this folder and its subfolders. Sharing a startup brief with agents is a separate setting.</p>' +
+          '<label class="organize-option"><input type="checkbox" name="recall">Connect Codex history</label>' +
+          '<p class="hint">Find local chats started in this exact folder. ' + recallHint + '</p>',
+        async ({ organize, recall, ...data }) => {
           const created = await api('create', data);
+          const errors = [];
+          for (const [action, enabled] of [['organize.set', organize], ['recall.set', recall]]) {
+            if (!enabled) continue;
+            try {
+              await api(action, { folder: created.folder, enabled: true }, created.id);
+            } catch (error) {
+              errors.push(error.message);
+            }
+          }
           await navigate('Project', null, created.id);
+          if (errors.length) toast('Workspace created. Check folder settings. ' + errors.join(' '));
         },
         'Create workspace',
       );
@@ -1286,6 +1567,8 @@ async function handle(cmd, id) {
       return compareSources(id);
     case 'brief':
       return previewBrief();
+    case 'sessions':
+      return manageSessions();
     case 'park': {
       const source = ws.sources.find((s) => s.id === id);
       if (await mutate('source.park', { id, parked: !source.parked })) dialog.close();
@@ -1296,6 +1579,18 @@ async function handle(cmd, id) {
     case 'attach':
       return modal('Attach folder', folderField(),
         ({ folder }) => mutate('folder.attach', { path: folder }), 'Attach');
+    case 'organize': {
+      const enabled = !ws.organizedFolders?.includes(id);
+      if (await mutate('organize.set', { folder: id, enabled }))
+        toast(enabled ? 'Auto-organize is on for this folder.' : 'Discovery stopped. Tracked sources stay in the project.');
+      break;
+    }
+    case 'recall': {
+      const enabled = !ws.recallFolders?.includes(id);
+      if (await mutate('recall.set', { folder: id, enabled }))
+        toast(enabled ? 'Connected Codex history for this folder.' : 'Disconnected local Codex history for this folder.');
+      break;
+    }
     case 'detach':
       return modal('Detach folder',
         '<p>' + escape(id) + '</p><p>Files stay in place. Tracked files may become unavailable.</p>',
@@ -1393,19 +1688,10 @@ async function handle(cmd, id) {
         },
         'View file',
       );
+    case 'catch-up':
+      return catchUp();
     case 'launch':
-      return modal(
-        'Launch agent',
-        select('tool', 'Tool', { claude: 'Claude Code', codex: 'Codex' }, 'claude') +
-          select('folder', 'Working folder',
-            Object.fromEntries([ws.folder, ...(ws.folders || [])].map((folder) => [folder, folder])),
-            ws.folder),
-        async (data) => {
-          await mutate('rex.launch', data);
-          toast('Rex created the agent tab. Check it for sign-in or startup errors.');
-        },
-        'Launch in Rex',
-      );
+      return launchAgent();
     case 'history':
       return agentView(id, false, true);
     case 'agent':

@@ -11,16 +11,35 @@ node bin/rws launch Example claude
 node bin/rws launch Example codex
 ```
 
-Open creates a persistent session or reuses the exact saved ID. A new terminal starts in the project folder. Agent discovery and launch share an executable lookup. RWS checks absolute PATH entries, ~/.local/bin, /opt/homebrew/bin on macOS and /usr/local/bin. A direct CLI launch can also fall back to the Rex login shell. Select the session in Rex with ⌘K. The palette actions below also ask the invoking client to select it. Check the new tab for startup or sign-in errors. Receiving a block ID alone doesn't indicate the agent is ready. Codex needs support for `--no-daemon` so that each agent inherits the right block.
+Open creates a persistent session or reuses the exact saved ID. A new terminal starts in the project folder. Agent discovery and launch share an executable lookup. RWS checks absolute PATH entries, ~/.local/bin, /opt/homebrew/bin on macOS and /usr/local/bin. Launch checks the selected CLI before opening Rex. See [engine configuration](MODELS.md) for Codex, Claude Code, Pi and OpenCode. Select the session in Rex with ⌘K. The palette actions below also ask the invoking client to select it. Check the new tab for startup or sign-in errors. Receiving a block ID alone doesn't indicate the agent is ready. Codex needs support for `--no-daemon` so that each agent inherits the right block.
 
 ## Install the palette
 
-From the project directory, run `pnpm palette` for a dry run. The installer validates a candidate copy of init.lua against the installed Rex CLI. It adds no key shortcuts. Configurations that load adjacent modules may require the manual method below because the dry run uses an isolated directory.
+From the project directory, run `pnpm palette` for a dry run. The installer validates a candidate copy of init.lua against the installed Rex CLI. Add `--shortcut` to bind Control + Command + J. Later updates preserve the binding unless you pass `--no-shortcut`. Configurations that load adjacent modules may require the manual method below because the dry run uses an isolated directory.
 
-- On stable, use `pnpm palette --apply` for eight actions.
-- For the two extra file actions on either Mac server, use `pnpm palette --preview --apply` for ten. Running it again updates the managed section.
+- On stable, use `pnpm palette --apply` for nine base actions.
+- For the two extra file actions on either Mac server, use `pnpm palette --preview --apply` for eleven base actions. Running it again updates the managed section.
 - Use `pnpm palette --remove --apply` to remove that section. A changed section is left alone.
 - The installer saves a backup of an existing regular config and prints its location before changing it. It leaves Claude and Codex settings alone. Choose **Reload Config** in Rex to activate the **entire** configuration, including any pending shortcut changes. Run `rex actions` in Rex to check for the RWS actions.
+
+## Workspace menu
+
+Use `pnpm palette --preview --shortcut --apply` and **Reload Config**. Press **⌃⌘J** or **⌘⇧P → RWS · Workspace menu…** in a local Rex session. [Walk through an example](REX-SESSION-MAP.html). These controls were tested with Rex Server 1.1.0-preview.2 API 64.
+
+| What you want | Choose |
+| --- | --- |
+| A scratch session, even in a familiar folder | Do nothing, dismiss the menu or pick **Keep standalone**. Opening the picker reads session and folder metadata only. |
+| Return to a project from a mixed session | **Open** the suggested project or **Open another workspace…**. Rex switches to that workspace's session and leaves your scratch tabs alone. |
+| Use the entire session for a project | **Link this session…**. Review the folders and confirm. A workspace has one current session. Replacing it leaves the former session open. |
+| Start a project around existing work | **Create workspace from this session…**. Choose one folder and confirm the name and link. Other pane folders stay separate. |
+| Bring one tab over | **Move this tab to a workspace…**. Check every pane and folder. Rex transfers the whole tab, including unrelated splits. Moving the last tab can leave the original session empty. |
+| See project details while working | **Show project panel** returns to its existing tab or opens a right split. It stays in that tab. Press **0** for Project, **o** for the dashboard, **c** for catch-up, **1** for tasks or **q** to quit. |
+| Find the project later | **Rename Rex session…** changes the sidebar name. **Sidebar folders…** can label tabs. **Show activity by session** uses Rex's own activity view. Rex has no custom RWS badge here. |
+| Remove the association | **Unlink this session…** keeps project records and running tabs. It removes active agent and view targets. The dashboard also offers **Project → Manage link** or **Link session**, including removal of a missing link. |
+
+Linking does not import chats, change folder history settings or enable automatic context. A separately connected Codex history folder can still include chats from standalone sessions in that folder. Leave folder history off when that distinction matters. Moved processes retain their original environment. Start a fresh agent from the workspace menu to use the new project's settings. Old dashboards and panels still display their original workspace.
+
+In a Rex terminal with `REX_BLOCK`, `rws current` and the dot argument use the session link. A standalone session needs an explicit workspace name or ID. An isolated agent without socket access can use its explicitly supplied launch scope while the saved session still matches. Outside Rex, an explicit launch workspace or a unique exact folder match still works.
 
 ## Find a tab by working folder
 
@@ -81,3 +100,18 @@ Live checks used private Unix sockets, temporary home directories and configurat
 | Open native browser and viewer through [palette helper](../integrations/action.mjs) and list live block flavors | Unsupported | Passed |
 
 The synthetic PTY reporter emitted an idle OSC 7501 status and enabled bracketed paste. Screen capture returned `SYNTHETIC IDLE`. Its input contained a bracketed draft with an ↵ separator and no submit key. The preview block list showed `com.superlogical.fs.browser` and `com.superlogical.viewer.file` alongside the shell. An initial stable probe rejected the newer terminal input method. The adapter uses the verified write method instead. The QA path was too long for forwarded SSH agent sockets, which were unused. No hook installation, actual agent interaction, Mac palette clicks or remote machine checks in this pass.
+
+
+## Browser panes on Mac
+
+The inline Chrome dashboard targets 60 FPS with a 14 MB/s fallback budget for local terminal output. Reopen an existing dashboard to pick up the setting. The [measurements and overrides](REX-NATIVE.md) cover this dashboard only. General browser panes keep their own settings.
+
+Scroll vertically in the dashboard. Hold **Shift** while scrolling to move sideways on a wide board. Links to other sites retain Chrome Pane's normal scrolling.
+
+The installer detects two optional helpers. With both present, the preview configuration registers twelve RWS actions plus **Open Browser Pane** and **Open Browser Tab**. Existing keyboard bindings stay intact. Run these from a local Rex tab with **⌘⇧P**.
+
+- **RWS · Open dashboard in Rex…** focuses the saved dashboard tab when its terminal and process still match. Otherwise it opens a new private dashboard in a workspace tab. When Chrome Pane is installed, the [dashboard viewer](../integrations/dashboard-view.mjs) draws directly into the terminal, keeps the full pane height and hides the address bar on the dashboard. Opening an outside source brings back browser controls. Ctrl+Q exits the viewer. Closing the tab stops the local server. On Macs with only RexWeb, the launcher still uses the WebKit overlay. **RWS · Open dashboard in external browser…** remains available. Inside a fresh local Rex terminal, use `rws dashboard --rexweb` for the same in-app view without selecting a project.
+- **RWS · Open Chrome development pane…** asks for a URL and a workspace. Run the project's dev server first. Each pane starts its own headless Google Chrome with a temporary profile and loopback debugging port. Avoid entering sensitive credentials. Closing the viewer normally discards its profile. Your everyday Chrome tabs, extension bridge and logins are excluded. Use Ctrl+L for the address bar, Ctrl+T for tabs and Ctrl+Q to exit.
+- **Open Browser Pane** opens a split and **Open Browser Tab** opens a tab. These two general browsing commands try RexWeb first. WebKit is a separate window aligned over Rex. When it fails to appear within a few seconds the launcher closes that overlay and starts Chrome Pane. Chrome draws real pages via the terminal's image protocol. During a divider drag it scales the cached frame and asks for a fresh layout on release. The optimization applies to a single visible page per viewer, including separate viewers in adjacent Rex splits.
+
+The [launcher](../integrations/web.mjs) uses [RexWeb 1869542](https://github.com/acoyfellow/rexweb/tree/1869542602877d4553a31c5bd1956929fb512c97) and [Chrome Pane 23438c8](https://github.com/jeffarese/chrome-pane/tree/23438c8c2e55fb42452f76d0ab2b6443bb741789) in ~/.local/share/rex-workspaces. Local changes are recorded in the [session lookup patch](../integrations/rexweb-session.patch), [Lua launcher patch](../integrations/rexweb-launcher.patch) and [resize patch](../integrations/chrome-resize.patch). Preserve them on upgrade. RexWeb lives in ~/Applications, its Lua module in ~/.config/rex/rexweb, and the CLI links in ~/.local/bin. The RWS installer loads that module without a shortcut. A palette removal leaves the helpers installed. The raw rexweb CLI uses WebKit alone.

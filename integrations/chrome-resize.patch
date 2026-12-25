@@ -1,0 +1,122 @@
+diff --git a/src/screen.mjs b/src/screen.mjs
+index 2cdf357..a3fed54 100644
+--- a/src/screen.mjs
++++ b/src/screen.mjs
+@@ -403,6 +403,7 @@ export class Screen {
+   ack(p, sid = this.sid) { this.tell('Page.screencastFrameAck', { sessionId: p.sessionId }, sid); }
+ 
+   onFrame(p) {
++    if (this.v.resizing === this) return this.ack(p);
+     const now = (this.lastFrameAt = Date.now());
+     if (this.hidden) { this.hidden = false; this.v.changed(this); }
+     p.hash = createHash('md5').update(p.data).digest('base64');
+@@ -443,7 +444,7 @@ export class Screen {
+           const p = this.frame;
+           this.frame = null;
+           if (!p) return;
+-          if (p.of === this.sid && this.box) await this.drawOne(p);
++          if (p.of === this.sid && this.box && this.v.resizing !== this) await this.drawOne(p);
+           // Chrome sends the next frame only once this one is acknowledged: the pace follows the terminal.
+           this.ack(p, p.of);
+           // What the page showed last may be among the frames Chrome did not make: asked anew.
+@@ -496,7 +497,7 @@ export class Screen {
+    * when it connects, comes back, or fell too far behind.
+    */
+   check() {
+-    if (!this.box || !this.tab || !this.shown || !this.geom || this.link.asleep) return;
++    if (this.v.resizing === this || !this.box || !this.tab || !this.shown || !this.geom || this.link.asleep) return;
+     const now = Date.now();
+     if (now - this.lostAt < this.lostWait) return;
+     this.checkedAt = now;
+diff --git a/src/viewer.mjs b/src/viewer.mjs
+index 6dda905..3354f5e 100644
+--- a/src/viewer.mjs
++++ b/src/viewer.mjs
+@@ -728,6 +728,7 @@ export class Viewer {
+    * that says which one it is, and the pages. `but`: that one asks for its frames itself.
+    */
+   arrange(but = null) {
++    this.resizing = null;
+     if (this.mode !== 'page' || !this.here) return;
+     const on = this.zoom ? [this.here] : this.screens, area = this.area(), { cellW, cellH } = this.term;
+     this.titled = this.wantsTitles();
+@@ -1028,21 +1029,69 @@ export class Viewer {
+   /** Someone looks at the pane again after nobody did: the pictures held back since are due. */
+   woke() { for (const s of this.screens) if (s.box) s.again(); }
+ 
++  // During an outer pane drag the terminal already holds the image. Reposition
++  // it and its incremental tiles at most once per display tick. Keep the old
++  // viewport for input until Chrome has a chance to reflow at the final size.
++  resizePreview() {
++    const s = this.resizing;
++    if (!s || !s.shown || !s.box || !s.geom || this.here !== s || this.mode !== 'page') return;
++    const b = this.area();
++    const old = s.box;
++    const x = c => Math.round(c * b.cols / old.cols);
++    const y = r => Math.round(r * b.rows / old.rows);
++    let out = '\x1b[?2026h';
++    const put = (id, c, r, w, h, z) => {
++      out += '\x1b[' + (b.row0 + r + 1) + ';' + (c + 1) + 'H\x1b_Ga=p,i=' +
++        id + ',p=1,q=2,C=1,c=' + w + ',r=' + h + ',z=' + z + ST;
++    };
++    put(s.shown, 0, 0, b.cols, b.rows, 0);
++    for (const [i,t] of s.tiles.entries()) {
++      const c = Math.min(b.cols - 1, x(t.c0)), r = Math.min(b.rows - 1, y(t.r0));
++      put(t.id, c, r, Math.max(1,x(t.c1)-c), Math.max(1,y(t.r1)-r), i+1);
++    }
++    s.geom = { col0: 0, row0: b.row0, c: b.cols, r: b.rows };
++    this.w(out);
++    this.drawBar();
++    this.w('\x1b[?2026l');
++  }
++
+   onResize() {
+     this.term.cols = this.out.columns || this.term.cols;
+     this.term.rows = this.out.rows || this.term.rows;
+     this.w('\x1b[16t');
+     this.debug?.('resize', this.term.cols, this.term.rows);
+     clearTimeout(this.resizeTimer);
++    const s = this.here;
++    if (this.mode === 'page' && this.screens.length === 1 && !this.titled && !this.opts.mirror &&
++        s?.box && s.shown && s.geom && !s.hidden && !this.link.asleep && this.term.cols > 1 &&
++        this.term.rows > this.term.bar && (this.resizing || this.sizeKey() !== this.arrangedFor)) {
++      this.resizing = s;
++      clearTimeout(s.restTimer);
++      this.previewTimer ??= setTimeout(() => {
++        this.previewTimer = null;
++        this.resizePreview();
++      }, 16);
++    }
+     // A terminal says it changed size more often than it did: only a new size is a new page size.
+     // One that did not change may still have lost what was on it.
+     this.resizeTimer = setTimeout(() => {
++      const preview = this.resizing;
++      this.resizing = null;
++      if (preview && this.mode === 'page' && this.here === preview && this.screens.length === 1 &&
++          preview.box && preview.shown && preview.tab && !this.titled && !this.quitting) {
++        preview.box = this.area();
++        this.arrangedFor = this.sizeKey();
++        this.drawBar();
++        // Keep the preview in place until drawImage swaps the full frame in.
++        preview.cast();
++        return;
++      }
+       if (this.mode !== 'page' || this.sizeKey() !== this.arrangedFor) return this.draw();
+       for (const t of this.titles) t.text = '';
+       this.drawBar();
+       this.drawTitles();
+       for (const s of this.screens) s.check();
+-    }, 120);
++    }, this.resizing ? 64 : 120);
+   }
+ 
+   // ------------------------------------------------------------------ input
+@@ -1093,7 +1142,7 @@ export class Viewer {
+     if (ev.kind === 'cell' && ev.w >= 3 && ev.h >= 6 && (ev.w !== this.term.cellW || ev.h !== this.term.cellH)) {
+       this.term.cellW = ev.w; this.term.cellH = ev.h;
+       this.debug?.('cell', ev.w, ev.h);
+-      if (!this.measured && this.mode === 'page') this.arrange();
++      if (!this.measured && !this.resizing && this.mode === 'page') this.arrange();
+     } else if (ev.kind === 'mode' && ev.mode === 1016) this.pixelMouse = ev.value === 1 || ev.value === 3;
+     else if (ev.kind === 'color') {
+       if (String(this.colors[ev.which]) === String(ev.rgb)) return;

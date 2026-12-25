@@ -616,6 +616,9 @@ dialog::backdrop {
 dialog .row {
   margin-bottom: 18px;
 }
+dialog label[hidden] {
+  display: none;
+}
 dialog label {
   display: block;
   font-size: 13px;
@@ -897,6 +900,93 @@ dialog a {
 .project-folder .mini {
   margin-top: -5px;
 }
+.project-folder .organize-toggle {
+  display: flex;
+  margin: 4px 0 0 -4px;
+  padding: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.organize-toggle i {
+  flex: none;
+  width: 25px;
+  height: 15px;
+  padding: 2px;
+  border-radius: 9px;
+  background: #818b85;
+}
+.organize-toggle i::before {
+  content: '';
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: white;
+}
+.organize-toggle[aria-pressed=true] {
+  color: var(--accent);
+}
+.organize-toggle[aria-pressed=true] i {
+  background: var(--accent);
+}
+.organize-toggle[aria-pressed=true] i::before {
+  margin-left: auto;
+}
+dialog .organize-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 0;
+}
+dialog .organize-option input {
+  margin: 0;
+  width: auto;
+  accent-color: var(--accent);
+}
+.codex-options {
+  min-width: 0;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.codex-options label:first-child {
+  margin-top: 0;
+}
+.project .source-group {
+  border-bottom: 1px solid var(--line);
+}
+.project .source-group > summary {
+  color: var(--ink);
+  font-weight: 600;
+  padding: 12px 4px;
+}
+.project .source-group > summary small {
+  float: right;
+  font-variant-numeric: tabular-nums;
+  background: var(--soft);
+  padding: 1px 7px;
+  border-radius: 5px;
+}
+.project .source-group > summary::marker {
+  color: var(--accent);
+}
+.project .source-group[data-group="Needs review"] > summary {
+  color: #884d13;
+}
+.project .source-group .source-group {
+  margin-left: 16px;
+  border: 0;
+}
+.project .source-group .source-group > summary {
+  font-weight: 500;
+  padding-block: 8px;
+}
+.project .source-group .line {
+  padding: 9px 4px 9px 16px;
+}
+.project .scan-warnings summary {
+  color: #884d13;
+}
 .source-actions {
   justify-content: space-between;
   flex-wrap: wrap;
@@ -948,6 +1038,25 @@ dialog .evidence em {
 dialog .conflict {
   color: #884d13;
   margin: 14px 0 6px;
+}
+dialog .rex-options {
+  margin-top: 18px;
+}
+.rex-session {
+  display: grid;
+  gap: 3px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.rex-session .mixed {
+  color: #884d13;
+}
+.rex-session button {
+  justify-self: start;
+  margin-top: 6px;
 }
 dialog .brief {
   background: var(--soft);

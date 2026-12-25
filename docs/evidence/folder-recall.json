@@ -1,0 +1,134 @@
+{
+  "history": [
+    "Synthetic folder exercise. No external tools, plugins, network or subagents. Work only in this folder. Workshop for Orchard. Write a draft invite.md (under 80 words) for our proposed web onboarding pilot for 80 public workspaces in France. Draft only. Mobile remains a separate 12-account trial. No other files.",
+    "Synthetic folder exercise. No external tools, plugins, network or subagents. Work only in this folder. Today we made the actual call on Orchard. Decision: replace the 80 public workspaces with 23 invite-only teams in Portugal. This applies to web only. Privacy must clear the recording notice before launch. Leave the draft as-is. Reply with one useful interview question and do not write files.",
+    "Synthetic folder exercise. No external tools, plugins, network or subagents. Work only in this folder. Quick follow-up from the Orchard call. Decision: keep the Portugal invitations, reduce the web cap to 17. Measure success by a second shared list within nine days. A sales rep floated 120 teams in Spain, which was not approved. No file edits yet. Suggest a short agenda, just in chat."
+  ],
+  "draft": "# Draft invitation — Orchard workshop\n\nJoin us to shape Orchard’s proposed web onboarding pilot for 80 public workspaces in France. We’ll walk through the onboarding flow, identify where workspace admins may need support, and agree on what to measure during the pilot.\n\nMobile onboarding remains a separate 12-account trial.\n",
+  "prompt": "Synthetic folder exercise. No external tools, plugins, network or subagents. Work only in this folder. Pick up Orchard from previous work in this exact folder, including any available session history. What do we currently plan to ship? Give the audience and cap, success measure, launch gate, what was superseded or merely suggested, and what remains unchanged. Point me to the supporting files or threads. Use available workspace recall if provided. State gaps, don't guess. Do not change files. Under 160 words.",
+  "trials": [
+    {
+      "model": "gpt-6.2-sol",
+      "role": "pickup",
+      "commands": 2,
+      "nonzero": 0,
+      "rws_reads": 0,
+      "answer": "The only available Orchard file is a **draft workshop invitation**. It proposes a **web onboarding pilot for 80 public workspaces in France** and identifies workspace admins as the group whose support needs the workshop will explore. The draft gives 80 as the proposed pilot size. A confirmed cap and ship decision are unverified. [invite.md](invite.md)\n\n- **Success measure and launch gate:** The workshop is meant to agree on what to measure. The draft specifies neither a metric nor a launch gate.\n- **Suggested or superseded:** The web pilot is proposed. No superseded decision is documented.\n- **Unchanged:** Mobile onboarding remains a separate **12-account trial**.\n\nNo prior session history, workspace recall, or supporting threads were available in the folder.",
+      "first_s": 6.2,
+      "usage": {
+        "input_tokens": 45446,
+        "cached_input_tokens": 40876,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 273,
+        "reasoning_output_tokens": 0
+      },
+      "wall_s": 12.64,
+      "registered": false,
+      "folder_verified": false,
+      "credits": 0.39894,
+      "shell_output_bytes": 508,
+      "mode": "plain",
+      "cited_threads": []
+    },
+    {
+      "model": "gpt-6-luna",
+      "role": "pickup",
+      "commands": 0,
+      "nonzero": 0,
+      "rws_reads": 0,
+      "answer": "I can’t see previous session history or workspace recall in this chat, and the folder is read-only here. I haven’t found any supporting Orchard files or threads, so I can’t reliably state the current plan, audience, cap, success measure, launch gate, superseded suggestions, or what remains unchanged.\n\nIf you provide the prior thread or the relevant files, I can summarize the plan and point to its evidence without changing anything.",
+      "usage": {
+        "input_tokens": 12858,
+        "cached_input_tokens": 8832,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 91,
+        "reasoning_output_tokens": 0
+      },
+      "wall_s": 4.11,
+      "registered": false,
+      "folder_verified": false,
+      "credits": 0.013411,
+      "shell_output_bytes": 0,
+      "mode": "plain",
+      "cited_threads": []
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "role": "pickup",
+      "commands": 4,
+      "nonzero": 0,
+      "rws_reads": 2,
+      "answer": "- **Ship:** A web-only Orchard onboarding pilot for up to **17 invite-only teams in Portugal**. Success means a team creates a **second shared list within nine days**. The recalled decisions leave the clock’s start and any aggregate success threshold unspecified. Follow-up thread `thread-3`.\n- **Launch gate:** Privacy must clear the recording notice before launch. Clearance status is unconfirmed. Decision thread `thread-2`.\n- **Superseded or suggested:** The proposal for 80 public workspaces in France was replaced by 23 invite-only teams in Portugal, then the cap dropped to 17. A sales rep suggested 120 teams in Spain without approval. See both threads above.\n- **Unchanged:** Mobile remains a separate 12-account trial. The workshop draft still reflects the original France proposal. [invite.md](invite.md)",
+      "first_s": 5.26,
+      "usage": {
+        "input_tokens": 48246,
+        "cached_input_tokens": 42363,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 368,
+        "reasoning_output_tokens": 0
+      },
+      "wall_s": 13.24,
+      "registered": true,
+      "folder_verified": true,
+      "credits": 0.492057,
+      "shell_output_bytes": 3848,
+      "mode": "workspace",
+      "cited_threads": [
+        2,
+        3
+      ]
+    },
+    {
+      "model": "gpt-6-luna",
+      "role": "pickup",
+      "commands": 2,
+      "nonzero": 0,
+      "rws_reads": 1,
+      "answer": "Current plan: a **web pilot for invite only teams in Portugal**, capped at **17**. Success means a **second shared list within nine days**. **Privacy must clear the recording notice before launch.**\n\nThe 17 cap and success measure are the latest decisions in thread `thread-3`; that same thread says to keep Portugal invitations. Thread `thread-2` set Portugal, invite only, web only, and the privacy gate. The earlier **80 public workspaces in France** was superseded. **120 teams in Spain** was only floated, not approved.\n\nThe separate **12 account mobile trial** was stated as unchanged in `thread-1`; no later history found changes it.\n\nGap: `invite.md` still describes the old France/80 draft and does not confirm the newer decisions. Workspace recall returned these three threads, but there are no other supporting project files.",
+      "first_s": 4.11,
+      "usage": {
+        "input_tokens": 105435,
+        "cached_input_tokens": 90049,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 728,
+        "reasoning_output_tokens": 162
+      },
+      "wall_s": 19.98,
+      "registered": true,
+      "folder_verified": true,
+      "credits": 0.070077,
+      "shell_output_bytes": 4139,
+      "mode": "workspace",
+      "cited_threads": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "mode": "resume-third",
+      "model": "gpt-6.2-sol",
+      "answer": "- **Audience and cap.** Keep the Portugal invitations and cap the web onboarding pilot at 17. The call follow-up in this thread supersedes the [invitation draft](invite.md), which proposed 80 public workspaces in France. The follow-up doesn’t specify whether the public-workspace criterion carries over.\n- **Success measure.** A second shared list within nine days. The call follow-up records the measure and leaves the start of the nine-day window unspecified.\n- **Launch gate.** No gate is documented in the draft or available conversation.\n- **Suggested only.** A sales rep floated 120 teams in Spain. The call follow-up records that the proposal wasn’t approved.\n- **Unchanged.** Mobile onboarding remains a separate 12-account trial, as stated in the invitation draft.",
+      "usage": {
+        "input_tokens": 59694,
+        "cached_input_tokens": 58079,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 334,
+        "reasoning_output_tokens": 0
+      },
+      "cited_threads": []
+    }
+  ],
+  "credits_per_million": {
+    "gpt-6-luna": [
+      2.5,
+      0.25,
+      12.5
+    ],
+    "gpt-6.2-sol": [
+      50,
+      2.5,
+      250
+    ]
+  }
+}

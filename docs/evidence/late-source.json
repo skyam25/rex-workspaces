@@ -1,0 +1,22 @@
+[
+  {
+    "size": "short",
+    "tracked": 1,
+    "suggested": true,
+    "reason": null,
+    "skipped": {},
+    "startup": true,
+    "focused": true
+  },
+  {
+    "size": "long",
+    "tracked": 185,
+    "suggested": true,
+    "reason": null,
+    "skipped": {
+      "Unsupported format": 2
+    },
+    "startup": true,
+    "focused": true
+  }
+]

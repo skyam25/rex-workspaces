@@ -117,9 +117,14 @@ function blank(id, name, folder) {
 }
 
 function change(db, ws, mutate) {
-  const { id } = ws;
+  const { id, sessionId } = ws;
   if (mutate(ws)?.then) throw new Error('Workspace updates must be synchronous');
   if (ws.id !== id) throw new Error('Workspace ID cannot change');
+  // Serialize claims with the same transaction as the update, including new workspaces.
+  if (ws.sessionId && ws.sessionId !== sessionId &&
+      db.prepare("SELECT 1 FROM workspaces WHERE id <> ? AND json_extract(data,'$.sessionId') = ?")
+        .get(id,ws.sessionId))
+    throw Error('This Rex session is already linked. Unlink its workspace first.');
   ws.updatedAt = Date.now();
   db.prepare('INSERT OR REPLACE INTO workspaces(id,data) VALUES(?,?)').run(id, JSON.stringify(ws));
   return ws;
@@ -138,12 +143,31 @@ export function initialize(id, { name, folder }, populate) {
   );
 }
 
-export function create(input) {
-  return initialize(uid('w'), input, () => {});
+export function create(input, populate = () => {}) {
+  return initialize(uid('w'), input, populate);
 }
 
 export function update(id, mutate) {
   return transaction(true, (db) => change(db, required(lookup(db, id), id), mutate));
+}
+
+// Keep derived evidence separate from the public workspace and conversation payloads.
+// A refresh must not overwrite a concurrent review or reorder unchanged workspaces.
+export function indexed(id, scan) {
+  return transaction(true, (db) => {
+    const ws = required(lookup(db, id), id);
+    db.exec('CREATE TABLE IF NOT EXISTS evidence_cache (workspace TEXT PRIMARY KEY, data TEXT NOT NULL)');
+    const row = db.prepare('SELECT data FROM evidence_cache WHERE workspace=?').get(id);
+    const cache = row ? JSON.parse(row.data) : {};
+    Object.defineProperty(ws, '_memory', { value: cache });
+    const before = JSON.stringify(ws);
+    const result = scan(ws, cache);
+    if (before !== JSON.stringify(ws)) change(db, ws, () => {});
+    const next = JSON.stringify(cache);
+    if (row?.data !== next)
+      db.prepare('INSERT OR REPLACE INTO evidence_cache(workspace,data) VALUES(?,?)').run(id, next);
+    return Object.assign(ws, { organization: result });
+  });
 }
 
 // Read a bounded regular file without following a final symlink or hanging on a FIFO.
@@ -202,57 +226,65 @@ function setStatus(value) {
   return value;
 }
 
+// Reuse the same record validation inside a single reviewed catch-up transaction.
+export function editRecord(ws, action, data) {
+  const now = Date.now();
+  switch (action) {
+    case 'task.add':
+      if (ws.archived) throw Error('Restore this workspace first');
+      ws.tasks.push({
+        id: uid('t'),
+        title: title(data.title, 'task title'),
+        detail: string(data.detail ?? '', 'Task details'),
+        status: setStatus(data.status ?? 'todo'),
+        createdAt: now,
+        updatedAt: now,
+      });
+      break;
+    case 'task.edit': {
+      const item = ws.tasks.find((x) => x.id === data.id);
+      if (!item) throw new Error('Unknown task ' + data.id);
+      if (data.expectedStatus !== undefined && (item.status !== data.expectedStatus || ws.archived))
+        throw new Error('Task changed. Check its status before moving it.');
+      if (data.title !== undefined) item.title = title(data.title, 'task title');
+      if (data.detail !== undefined) item.detail = string(data.detail, 'Task details');
+      if (data.status !== undefined) item.status = setStatus(data.status);
+      item.updatedAt = now;
+      break;
+    }
+    case 'decision.add': {
+      if (ws.archived) throw Error('Restore this workspace first');
+      const text = string(data.text, 'Decision').trim();
+      if (!text) throw new Error('Enter a decision');
+      const decision = { id: uid('d'), text, createdAt: now };
+      if (data.scope) {
+        const scope = string(data.scope, 'Scope', 500).trim();
+        if (/[\x00-\x1f\x7f]/.test(scope)) throw Error('Enter a single line for scope');
+        decision.scope = scope;
+      }
+      if (data.replaces) {
+        const prior = currentDecisions(ws).find((d) => d.id === data.replaces);
+        if (!prior) throw Error('Choose a current decision to replace');
+        prior.supersededBy = decision.id;
+        decision.replaces = prior.id;
+      }
+      ws.decisions.push(decision);
+      break;
+    }
+    case 'note.set':
+      if (data.previous !== undefined && ws.note !== data.previous)
+        throw Error('This note changed in another window. Copy your changes and refresh.');
+      ws.note = string(data.text, 'Current note');
+      break;
+    default:
+      throw Error('Unknown workspace action ' + action);
+  }
+}
+
 export function perform(id, action, data = {}) {
   return transaction(true, (db, pending) =>
     change(db, required(lookup(db, id), id), (ws) => {
-      const now = Date.now();
       switch (action) {
-        case 'task.add':
-          if (ws.archived) throw Error('Restore this workspace first');
-          ws.tasks.push({
-            id: uid('t'),
-            title: title(data.title, 'task title'),
-            detail: string(data.detail ?? '', 'Task details'),
-            status: setStatus(data.status ?? 'todo'),
-            createdAt: now,
-            updatedAt: now,
-          });
-          break;
-        case 'task.edit': {
-          const item = ws.tasks.find((x) => x.id === data.id);
-          if (!item) throw new Error('Unknown task ' + data.id);
-          if (data.expectedStatus !== undefined && (item.status !== data.expectedStatus || ws.archived))
-            throw new Error('Task changed. Check its status before moving it.');
-          if (data.title !== undefined) item.title = title(data.title, 'task title');
-          if (data.detail !== undefined) item.detail = string(data.detail, 'Task details');
-          if (data.status !== undefined) item.status = setStatus(data.status);
-          item.updatedAt = now;
-          break;
-        }
-        case 'decision.add': {
-          if (ws.archived) throw Error('Restore this workspace first');
-          const text = string(data.text, 'Decision').trim();
-          if (!text) throw new Error('Enter a decision');
-          const decision = { id: uid('d'), text, createdAt: now };
-          if (data.scope) {
-            const scope = string(data.scope, 'Scope', 500).trim();
-            if (/[\x00-\x1f\x7f]/.test(scope)) throw Error('Enter a single line for scope');
-            decision.scope = scope;
-          }
-          if (data.replaces) {
-            const prior = currentDecisions(ws).find((d) => d.id === data.replaces);
-            if (!prior) throw Error('Choose a current decision to replace');
-            prior.supersededBy = decision.id;
-            decision.replaces = prior.id;
-          }
-          ws.decisions.push(decision);
-          break;
-        }
-        case 'note.set':
-          if (data.previous !== undefined && ws.note !== data.previous)
-            throw Error('This note changed in another window. Copy your changes and refresh.');
-          ws.note = string(data.text, 'Current note');
-          break;
         case 'archive':
           if (typeof data.archived !== 'boolean') throw new Error('Archived must be true or false');
           ws.archived = data.archived;
@@ -264,7 +296,7 @@ export function perform(id, action, data = {}) {
           ws.name = title(data.name, 'workspace name');
           break;
         default:
-          throw new Error('Unknown workspace action ' + action);
+          editRecord(ws, action, data);
       }
     }),
   );

@@ -1,0 +1,51 @@
+diff --git a/lua/init.lua b/lua/init.lua
+index 4f19595..fabb608 100644
+--- a/lua/init.lua
++++ b/lua/init.lua
+@@ -35,11 +35,11 @@ local placement = {
+   above = { direction = "vertical", side = "before" },
+ }
+ 
+-local function pane_block(url)
++local function pane_block(url, opts)
+   return rex.layout.block{
+     flavor = SHELL,
+     label = "browser",
+-    options = { command = { "env", "REXWEB_FOCUS=true", PANE, url or "" } },
++    options = { command = opts.rws_node and { opts.rws_node, opts.rws_web, url or "" } or { "env", "REXWEB_FOCUS=true", PANE, url or "" } },
+   }
+ end
+ 
+@@ -56,7 +56,7 @@ function M.setup(opts)
+   rex.action{
+     name = "rexweb_open",
+     title = "Open Browser Pane",
+-    description = "Open a WebKit browser pane beside this pane.",
++    description = "Open a browser pane beside this pane.",
+     category = "Browser",
+     keywords = "browser web webkit safari url page preview localhost",
+     args = { url = "string?" },
+@@ -67,7 +67,7 @@ function M.setup(opts)
+         side = where.side,
+         ratio = where.side == "after" and (1 - opts.ratio) or opts.ratio,
+         focus = true,
+-        layout = pane_block(args.url or opts.home),
++        layout = pane_block(args.url or opts.home, opts),
+       }
+       if err ~= nil then error(err, 0) end
+       return split
+@@ -77,12 +77,12 @@ function M.setup(opts)
+   rex.action{
+     name = "rexweb_open_tab",
+     title = "Open Browser Tab",
+-    description = "Open a WebKit browser pane in a new tab.",
++    description = "Open a browser pane in a new tab.",
+     category = "Browser",
+     keywords = "browser web webkit safari url page tab window",
+     args = { url = "string?" },
+     run = function(ctx, args)
+-      local w, err = rex.session.new_window{ layout = pane_block(args.url or opts.home) }
++      local w, err = rex.session.new_window{ layout = pane_block(args.url or opts.home, opts) }
+       if err ~= nil then error(err, 0) end
+       return w
+     end,

@@ -3,6 +3,88 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 import os, json, re, tempfile, subprocess
 
+def check_session_linking(page):
+    """Mock only the session inventory, link changes and saved session ID."""
+    def session(n, folders, claimed=None):
+        return dict(sessionId=f'session:ec12fb16-de16-45da-a24d-00000000000{n}',
+                    label='Sandbox <work>', tabs=2, panes=3, folders=folders,
+                    linkedName=claimed, version=f'revision-{n}')
+    first = session(1, ['/product'])
+    second = session(2, ['/product', '/build/' + 'x' * 80])
+    sessions = [first, second, session(3, ['/product'], 'Other workspace')]
+    server = dict(hostId='test-host', instanceId='test-instance')
+    scans, changes = [], []
+    linked = None
+    def mock(route):
+        nonlocal linked
+        request = route.request.post_data_json
+        action, data = request['action'], request['data']
+        if action == 'project':
+            response = route.fetch()
+            route.fulfill(response=response, json={**response.json(), 'sessionId': linked})
+        elif action == 'rex.sessions':
+            scans.append(request['id'])
+            route.fulfill(json=dict(linkedId=linked, sessions=sessions, **server))
+        elif action in ('rex.link', 'rex.unlink'):
+            changes.append((action, data))
+            linked = data.get('sessionId')
+            route.fulfill(json={})
+        else:
+            route.continue_()
+    def click(name, scope=page):
+        scope.get_by_role('button', name=name, exact=True).click()
+    def choose(item):
+        dialog.locator('.rex-session').filter(has_text=item['sessionId']).get_by_text('Choose').click()
+    def expected(item, previous):
+        return ('rex.link', dict(sessionId=item['sessionId'], version=item['version'], previous=previous, **server))
+    dialog = page.locator('dialog')
+    expect(dialog).to_be_hidden()
+    page.route('**/api', mock)
+    click('Refresh')
+    expect(page.get_by_role('button', name='Refresh', exact=True)).to_be_enabled()
+    expect(page.get_by_text('No session linked')).to_be_visible()
+    assert not scans
+    click('Link session')
+    expect(dialog).to_contain_text('Sandbox <work>')
+    expect(dialog).to_contain_text('2 tabs · 3 panes')
+    expect(dialog).to_contain_text('Multiple folders')
+    expect(dialog).to_contain_text('Linked to Other workspace')
+    expect(dialog.get_by_text('Choose', exact=True)).to_have_count(2)
+    page.set_viewport_size(dict(width=390,height=844))
+    assert dialog.evaluate('e=>e.scrollWidth<=e.clientWidth')
+    choose(second)
+    expect(dialog).to_contain_text(second['sessionId'])
+    expect(dialog).to_contain_text('Multiple folders')
+    assert not changes
+    click('Link session', dialog)
+    expect(dialog).to_be_hidden()
+    expect(page.locator('.project')).to_contain_text(second['sessionId'])
+    assert changes == [expected(second, None)] and len(scans) == 1
+    page.set_viewport_size(dict(width=1360,height=880))
+    click('Manage link')
+    choose(first)
+    expect(dialog).to_contain_text(second['sessionId'])
+    expect(dialog).to_contain_text(first['sessionId'])
+    click('Cancel', dialog)
+    assert len(changes) == 1
+    click('Manage link')
+    choose(first)
+    click('Replace link', dialog)
+    expect(dialog).to_be_hidden()
+    assert changes[-1] == expected(first, second['sessionId'])
+    sessions.remove(first)
+    click('Manage link')
+    expect(dialog).to_contain_text('Unavailable in local Rex')
+    click('Unlink session', dialog)
+    expect(dialog).to_contain_text('Existing tabs stay open')
+    assert len(changes) == 2
+    click('Unlink session', dialog)
+    expect(dialog).to_be_hidden()
+    expect(page.get_by_text('No session linked')).to_be_visible()
+    assert changes[-1] == ('rex.unlink', {'previous': first['sessionId']})
+    assert len(scans) == 4
+    page.unroute('**/api', mock)
+
 def run(folder):
     project = folder/'Projects'/'My project'
     project.mkdir(parents=True)
@@ -52,6 +134,35 @@ def run(folder):
             click('Use this folder')
             expect(page.get_by_label('Workspace name',exact=True)).to_have_value('Atlas')
             click('Create workspace')
+            check_session_linking(page)
+            click('Catch me up')
+            expect(page.locator('dialog')).to_contain_text('No thread excerpts')
+            expect(b('Start review in Rex')).to_be_visible()
+            engine=page.get_by_role('combobox',name='Engine',exact=True)
+            profile=page.get_by_role('combobox',name='What do you need?',exact=True)
+            model_choice=page.get_by_label('Model (optional)',exact=True)
+            expect(engine).to_have_value('codex')
+            engine.select_option('pi')
+            model_choice.fill('lab/test:low')
+            profile.select_option('brief')
+            expect(page.locator('dialog')).to_contain_text('Skip edit proposals')
+            topic=page.get_by_label('Focus for this session (optional)',exact=True)
+            topic.fill('Weekend')
+            click('Save as workspace default')
+            expect(page.locator('#saved-review')).to_contain_text('Saved')
+            click('Cancel')
+            click('Catch me up')
+            expect(topic).to_have_value('')
+            expect(engine).to_have_value('pi')
+            expect(profile).to_have_value('brief')
+            expect(model_choice).to_have_value('lab/test:low')
+            engine.select_option('opencode')
+            expect(model_choice).to_be_hidden()
+            engine.select_option('claude')
+            expect(model_choice).to_have_value('')
+            engine.select_option('pi')
+            expect(model_choice).to_have_value('lab/test:low')
+            click('Cancel')
             design=(folder/'Projects'/'Design').resolve()
             (design/'deck.md').write_text('Slide 1')
             click('Attach folder')
@@ -60,6 +171,13 @@ def run(folder):
             expect(page.locator('.project-folder')).to_have_count(2)
             click('Launch agent')
             page.locator('dialog select[name=folder]').select_option(str(design))
+            page.locator('dialog select[name=tool]').select_option('codex')
+            page.locator('dialog select[name=role]').select_option('research')
+            model=page.locator('dialog input[name=model]')
+            expect(model).to_be_visible()
+            model.fill('gpt-6-luna')
+            page.locator('dialog select[name=tool]').select_option('claude')
+            expect(model).to_be_hidden()
             click('Cancel')
             def track(path,title):
                 fill('File path or web link',path)
@@ -314,6 +432,30 @@ def run(folder):
             expect(page.get_by_text('Read only imported turn')).to_be_hidden()
             assert not errs,errs
             assert all(r['status']=='ready' for r in cli('current','Atlas')['reviews'])
+            page.reload()
+            page.wait_for_load_state('networkidle')
+            new=page.locator('[data-cmd=new]').first
+            new.click()
+            incoming=(folder/'Projects'/'Inbox').resolve()
+            incoming.mkdir()
+            (incoming/'v3.md').write_text('# Working PRD\nTopic: Purchase\n')
+            fill('Existing folder',str(incoming))
+            fill('Workspace name','Unsorted')
+            page.get_by_label('Auto-organize this folder',exact=True).check()
+            page.get_by_label('Connect Codex history',exact=True).check()
+            click('Create workspace')
+            expect(page.locator('.source-group').filter(has_text='Requirements')).to_contain_text('v3.md')
+            click('Catch me up')
+            expect(page.locator('dialog')).to_contain_text('Includes excerpts from connected Codex history')
+            expect(engine).to_have_value('codex')
+            expect(profile).to_have_value('review')
+            click('Cancel')
+            for key in ('recall','organize'):
+                toggle=page.locator(f'[data-cmd={key}].organize-toggle')
+                expect(toggle).to_have_attribute('aria-pressed','true')
+                toggle.click()
+                expect(toggle).to_have_attribute('aria-pressed','false')
+            assert not errs,errs
             browser.close()
             print('Browser smoke passed: project, sources, inputs, delivery, decisions, duplicates, session context, folders, history, tasks, board, narrow navigation, reviews, output and search.')
     finally:
