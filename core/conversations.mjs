@@ -1,0 +1,82 @@
+import { isAbsolute } from 'node:path';
+import { transcript } from './transcript.mjs';
+
+function timestamp(value) {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) value = Date.parse(value);
+  return Number.isFinite(value) ? value : null;
+}
+
+// Keep only recall metadata. A historical thread is never a Rex delivery target.
+function add(index, entry, source) {
+  const { tool, threadId } = entry;
+  // Registration accepts more IDs than the local transcript reader can locate.
+  if (
+    !['codex', 'claude'].includes(tool) ||
+    typeof threadId !== 'string' ||
+    !/^[A-Za-z0-9_.-]{1,200}$/.test(threadId)
+  )
+    return false;
+
+  const key = tool + ':' + threadId;
+  const old = index.get(key);
+  const first = timestamp(entry.firstSeen);
+  const last = timestamp(entry.lastSeen) ?? timestamp(entry.registeredAt) ?? first;
+  const times = [old?.firstSeen, old?.lastSeen, first, last].filter(Number.isFinite);
+  // The workspace root and the registering process's cwd need not be the agent's cwd.
+  const path = entry.folder ?? entry.cwd;
+  const folder = typeof path === 'string' && isAbsolute(path) && !path.includes('\0') ? path : null;
+  const keepFolder = old && (source !== old.source || (old.lastSeen ?? -1) > (last ?? -1));
+  index.set(key, {
+    tool,
+    threadId,
+    firstSeen: times.length ? Math.min(...times) : null,
+    lastSeen: times.length ? Math.max(...times) : null,
+    folder: keepFolder ? old.folder : folder,
+    source: old?.source ?? source,
+  });
+  return true;
+}
+
+function registrations(ws) {
+  const index = new Map();
+  // A normalized workspace view can also contain Herdr rows from source.sessions.
+  for (const row of ws.conversations ?? []) {
+    if (row && row.source !== 'herdr') add(index, row, 'rex');
+  }
+  for (const agent of ws.agents ?? []) if (agent) add(index, agent, 'rex');
+  return index;
+}
+
+// Call inside store.update before replacing the old registration for this block.
+export function recordConversation(ws, agent) {
+  const index = registrations(ws);
+  if (!add(index, { ...agent, registeredAt: agent?.registeredAt ?? Date.now() }, 'rex'))
+    throw Error('Invalid conversation registration');
+  ws.conversations = [...index.values()];
+}
+
+export function conversations(ws) {
+  const index = registrations(ws);
+  // Herdr references stay in the import snapshot. Prefer Rex provenance on overlap.
+  for (const session of ws.source?.sessions ?? []) {
+    if (!session) continue;
+    add(
+      index,
+      {
+        tool: session.tool == null || session.tool === '' ? 'claude' : session.tool,
+        threadId: session.session,
+        firstSeen: session.firstSeen,
+        lastSeen: session.lastSeen,
+        folder: session.folder,
+      },
+      'herdr',
+    );
+  }
+  return [...index.values()].sort((a, b) => (b.lastSeen ?? -1) - (a.lastSeen ?? -1));
+}
+
+export function readConversation(ws, tool, threadId) {
+  const row = conversations(ws).find((c) => c.tool === tool && c.threadId === threadId);
+  if (!row) throw Error('Unknown conversation in this workspace');
+  return transcript(ws, row);
+}

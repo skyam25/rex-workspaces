@@ -10,7 +10,8 @@ if (token) sessionStorage.rwsToken = token;
 history.replaceState(null, '', location.pathname);
 let selected = hash.get('id') || sessionStorage.selected,
   review = hash.get('review');
-let page = review ? 'Reviews' : 'Tasks',
+let page = review ? 'Reviews' : 'Project',
+  navigation = 0,
   ws,
   rows = [],
   status = {},
@@ -27,6 +28,7 @@ const date = (n) =>
   n ? new Date(n).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
 const titleCase = (s) => s[0].toUpperCase() + s.slice(1);
 const paths = {
+  Project: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   Tasks: 'M4 5h2v2H4z M10 6h10 M4 11h2v2H4z M10 12h10 M4 17h2v2H4z M10 18h10',
   Memory: 'M12 6Q7 3 3 5v14q4-2 9 1 5-3 9-1V5q-4-2-9 1v14',
   Reviews: 'M4 5h16v12H9l-5 4z M8 9h8 M8 13h5',
@@ -176,7 +178,7 @@ function shell() {
     '</div>' +
     (ws
       ? btn('search', icon('search') + 'Search<kbd>⌘ K</kbd>', 'find') +
-        ['Tasks', 'Reviews', 'Agents', 'Outputs', 'Memory']
+        ['Project', 'Tasks', 'Reviews', 'Agents', 'Outputs', 'Memory']
           .map((p) =>
             btn(
               'page',
@@ -356,6 +358,150 @@ function reviewLink(r) {
     r.id,
   );
 }
+const relations = { derived: 'Based on', supersedes: 'Replaces', related: 'Related to' };
+const threadKey = (a) => a.tool + ':' + a.threadId;
+const needsCheck = (s) =>
+  s.affected || s.freshness === 'missing' || s.freshness === 'changed';
+function sourceState(s) {
+  if (s.status === 'superseded') return 'Superseded';
+  if (s.freshness === 'missing') return 'Unavailable';
+  if (s.affected) return 'Check origin';
+  return { changed: 'File changed', unverified: 'Unverified', unchanged: 'Unchanged' }[s.freshness];
+}
+function project() {
+  const byId = new Map(ws.sources.map((s) => [s.id, s]));
+  const current = ws.sources.filter((s) => !s.parked && s.status !== 'superseded');
+  const prior = ws.sources.filter((s) => !s.parked && s.status === 'superseded');
+  const parked = ws.sources.filter((s) => s.parked);
+  const sourceRow = (s) => {
+    const origin = byId.get(s.from);
+    const detail = [s.kind, s.scope, origin && relations[s.relation] + ' ' + origin.title];
+    return btn(
+      'source',
+      icon(/^https?:/i.test(s.path) ? 'arrow' : 'Outputs') +
+        '<span>' + escape(s.title) + '<em>' + escape(detail.filter(Boolean).join(' · ')) +
+        '</em></span><small>' + escape(sourceState(s)) + '</small>',
+      'line' + (s.status !== 'superseded' && needsCheck(s) ? ' changed' : ''),
+      s.id,
+    );
+  };
+  const collapsed = (label, items) => items.length
+    ? '<details><summary>' + label + ' · ' + items.length + '</summary>' +
+      items.map(sourceRow).join('') + '</details>'
+    : '';
+  const sources =
+    '<p class="hint">Files stay in place. Refresh to check for changes. Web links are never fetched.</p>' +
+    current.sort((a, b) => Number(needsCheck(b)) - Number(needsCheck(a))).map(sourceRow).join('') +
+    collapsed('Superseded', prior) + collapsed('Parked', parked);
+  const folders = [ws.folder, ...ws.folders]
+    .map((path, index) =>
+      '<div class="project-folder">' + icon('folder') +
+      '<span>' + escape(path) + (index ? '' : '<small>Primary folder</small>') + '</span>' +
+      (index && !ws.archived ? mini('detach', 'close', 'Detach ' + escape(path), path) : '') +
+      '</div>',
+    )
+    .join('');
+  const conversations = ws.conversations
+    .map((a) =>
+      btn(
+        'conversation',
+        icon('Agents') + '<span>' + escape(titleCase(a.tool)) + ' · ' + escape(a.threadId) +
+          '<em>' + escape([a.source, a.folder].filter(Boolean).join(' · ')) +
+          '</em></span><time>' + date(a.lastSeen || a.firstSeen) + '</time>',
+        'line',
+        threadKey(a),
+      ),
+    )
+    .join('');
+  return (
+    '<section class="project"><div class="row heading"><h1>' + escape(ws.name) + '</h1>' +
+    (ws.archived ? '<small>Archived</small>' : add('launch', 'Launch agent')) +
+    '</div><div class="project-grid"><div>' +
+    group('Sources', sources, ws.archived ? '' : add('track', 'Track source')) +
+    group(
+      'Conversation history',
+      '<p class="hint">Read-only references. Recent messages need a matching local transcript.</p>' +
+        (conversations || '<p class="hint">Register Claude or Codex sessions to keep them here.</p>'),
+      btn('page', 'Agents ' + icon('arrow'), 'link', 'Agents'),
+    ) +
+    '</div><aside>' +
+    group(
+      'Current note',
+      ws.note
+        ? '<p class="excerpt">' + escape(ws.note) + '</p>'
+        : '<p class="hint">Keep an objective or a working assumption here.</p>',
+      ws.archived ? '' : mini('note', 'pen', 'Edit current note'),
+    ) +
+    group(
+      'Working folders',
+      folders,
+      ws.archived ? '' : btn('attach', icon('plus') + 'Attach folder', 'link'),
+    ) +
+    group(
+      'Decisions',
+      ws.decisions.slice(-3).reverse().map((d) =>
+        '<p class="excerpt">' + escape(d.text) + '</p>',
+      ).join('') || '<p class="hint">No decisions recorded</p>',
+      btn('page', 'Memory ' + icon('arrow'), 'link', 'Memory'),
+    ) +
+    '</aside></div></section>'
+  );
+}
+function trackSource(parent = '') {
+  const options = Object.fromEntries(ws.sources.map((s) => [s.id, s.title + ' · ' + s.path]));
+  modal(
+    'Track a source',
+    input('path', 'File path or web link', '', 'docs/requirements.md or https://…') +
+      '<p class="hint">Use an absolute path for a linked folder. Tracking an existing source keeps its original details.</p>' +
+      input('title', 'Title (optional)', '', 'Activation requirements', false) +
+      input('kind', 'Kind (optional)', '', 'PRD, meeting, analysis…', false) +
+      input('scope', 'Scope (optional)', '', 'Invited users', false) +
+      (ws.sources.length
+        ? select('from', 'Existing source', { '': 'No connection', ...options }, parent) +
+          select('relation', 'Relationship to existing source', relations, parent ? 'derived' : 'related')
+        : ''),
+    (form) => {
+      if (!form.from) delete form.relation;
+      return mutate('source.track', Object.fromEntries(Object.entries(form).filter(([, v]) => v)));
+    },
+    'Track source',
+  );
+}
+function showSource(id) {
+  const s = ws.sources.find((item) => item.id === id);
+  if (!s) throw Error('Source unavailable. Refresh the project.');
+  const origin = ws.sources.find((item) => item.id === s.from);
+  const related = ws.sources.filter((item) => item.from === id);
+  const reverse = { derived: 'Used by', supersedes: 'Replaced by', related: 'Related to' };
+  const link = (label, item) =>
+    folderButton('source', '<span>' + escape(item.title) + '</span><small>' + escape(label) +
+      '</small>' + icon('arrow'), item.id, 'line');
+  const missingOrigin = s.relation === 'derived' && (!origin || origin.freshness === 'missing');
+  const canReview =
+    !ws.archived && s.status !== 'superseded' && s.freshness !== 'missing' &&
+    !missingOrigin && needsCheck(s);
+  modal(
+    s.title,
+    '<p class="hint">' + escape([s.kind, s.scope, sourceState(s)].filter(Boolean).join(' · ')) +
+      '</p><p>' + (/^https?:\/\//i.test(s.path)
+        ? '<a href="' + escape(s.path) + '" target="_blank" rel="noreferrer">' + escape(s.path) + '</a>'
+        : escape(s.path)) + '</p>' +
+      (missingOrigin
+        ? '<p>Restore the original source before reviewing this item.</p>'
+        : s.affected
+          ? '<p>The original source changed or was replaced. Check whether this item still reflects it.</p>'
+          : '') +
+      (origin ? link(relations[s.relation], origin) : '') +
+      related.map((item) => link(reverse[item.relation], item)).join('') +
+      (ws.archived ? '' : '<p class="actions source-actions">' +
+        folderButton('track', 'Track related source', s.id, 'link') +
+        folderButton('park', s.parked ? 'Restore to project' : 'Park in history', s.id, 'link') +
+        '</p>') +
+      (canReview ? '<p class="hint">Marking this as reviewed updates the comparison for this item only. Files stay untouched.</p>' : ''),
+    canReview ? () => mutate('source.ack', { id, version: s.version }) : null,
+    'Mark reviewed',
+  );
+}
 function content() {
   if (!ws)
     return (
@@ -366,6 +512,7 @@ function content() {
     );
   const heading = (actions) =>
     '<div class="row heading"><h1>' + page + '</h1><div class="actions">' + actions + '</div></div>';
+  if (page === 'Project') return project();
   if (page === 'Tasks') return tasks();
   if (page === 'Reviews')
     return (
@@ -533,23 +680,34 @@ function draw() {
     back: () => navigate('Reviews').catch(problem),
   });
 }
-async function reload() {
-  rows = await api('list');
-  if (!rows.some((r) => r.id === selected)) selected = rows.find((r) => !r.archived)?.id;
-  sessionStorage.selected = selected || '';
-  ws = selected ? await api('get') : null;
-  draw();
-}
-async function navigate(next = 'Tasks', item = null) {
+// Commit the selection and its data together. A slow folder check must never
+// replace a newer workspace, even when the user switches away and back.
+async function reload(next = page, item = review, target = selected) {
+  const request = ++navigation;
+  const list = await api('list');
+  if (request !== navigation) return false;
+  if (!list.some((r) => r.id === target)) target = list.find((r) => !r.archived)?.id;
+  const result = target ? await api(next === 'Project' ? 'project' : 'get', {}, target) : null;
+  if (request !== navigation) return false;
+  if ((selected !== target || next !== page) && dialog.open) dialog.close();
+  rows = list;
+  selected = target;
   page = next;
   review = item;
+  ws = result;
+  sessionStorage.selected = selected || '';
+  draw();
+  return true;
+}
+async function navigate(next = 'Project', item = null, target = selected) {
   menu = false;
   if (dialog.open) dialog.close();
-  await reload();
+  return reload(next, item, target);
 }
 async function mutate(action, data) {
-  ws = await api(action, data);
-  await reload();
+  const request = navigation;
+  await api(action, data);
+  if (request === navigation) return reload();
 }
 function editTask(t, status) {
   modal(
@@ -593,7 +751,7 @@ function start(type, artifactId) {
 function search() {
   modal(
     'Search this workspace',
-    input('q', 'Search', '', 'Tasks, reviews, notes, agents and files', false) +
+    input('q', 'Search', '', 'Sources, conversations, tasks, reviews and notes', false) +
       '<div class="matches"></div>',
   );
   const field = dialog.querySelector('input'),
@@ -630,14 +788,17 @@ function search() {
   field.oninput();
 }
 async function agentView(id, screen = false, history = false) {
-  const old = history && ws.source.sessions.find((a) => a.session === id);
+  const conversation = history && page === 'Project' &&
+    ws.conversations.find((item) => threadKey(item) === id);
+  const old = history && !conversation && ws.source?.sessions?.find((a) => a.session === id);
   const agent = history
-    ? { tool: old.tool || 'claude', threadId: id }
+    ? conversation || (old && { tool: old.tool || 'claude', threadId: id })
     : ws.agents.find((a) => a.id === id);
+  if (!agent) throw Error('Conversation unavailable.');
   modal(
     titleCase(agent.tool) + ' · ' + agent.threadId.slice(0, 8),
     (history
-      ? '<p>Herdr history · Read only</p>'
+      ? '<p>' + (conversation ? 'Project' : 'Herdr') + ' history · Read only</p>'
       : '<div class="actions">' +
         btn('agent', 'Transcript', 'btn', id, 'type="button"') +
         btn('screen', 'Terminal', 'btn', id, 'type="button"') +
@@ -658,9 +819,9 @@ async function agentView(id, screen = false, history = false) {
   );
   const el = dialog.querySelector('.turns');
   try {
-    const v = await api(history ? 'history.read' : screen ? 'agent.capture' : 'agent.transcript', {
-      id,
-    });
+    const v = conversation
+      ? await api('conversation.read', { tool: agent.tool, threadId: agent.threadId })
+      : await api(history ? 'history.read' : screen ? 'agent.capture' : 'agent.transcript', { id });
     el.innerHTML = screen
       ? '<pre>' + escape(v) + '</pre>'
       : v
@@ -775,8 +936,8 @@ async function handle(cmd, id) {
         'New workspace',
         input('name', 'Workspace name', '', 'Project name') + folderField(),
         async (data) => {
-          selected = (await api('create', data)).id;
-          await navigate();
+          const created = await api('create', data);
+          await navigate('Project', null, created.id);
         },
         'Create workspace',
       );
@@ -799,8 +960,7 @@ async function handle(cmd, id) {
     case 'archive':
     case 'restore':
       await api('archive', { archived: cmd === 'archive' });
-      if (cmd === 'archive') selected = null;
-      return navigate();
+      return navigate('Project', null, cmd === 'archive' ? null : selected);
     case 'archived':
       rows = await api('list');
       return modal(
@@ -819,8 +979,7 @@ async function handle(cmd, id) {
           .join('') || '<p>No archived workspaces.</p>',
       );
     case 'choose':
-      selected = id;
-      return navigate();
+      return navigate('Project', null, id);
     case 'page':
       return navigate(id);
     case 'mode':
@@ -829,8 +988,13 @@ async function handle(cmd, id) {
     case 'search':
       return search();
     case 'hit': {
-      const [kind, key] = id.split(':');
+      const [kind, ...segments] = id.split(':');
+      const key = segments.join(':');
       dialog.close();
+      if (kind === 'source' || kind === 'conversation') {
+        if (await navigate('Project')) return handle(kind, key);
+        return;
+      }
       if (kind === 'task') return handle('edit', key);
       if (kind === 'session') return agentView(key, false, true);
       if (kind === 'agent' && ws.agents.some((a) => a.id === key)) return agentView(key);
@@ -857,6 +1021,24 @@ async function handle(cmd, id) {
         (data) => mutate('decision.add', data),
         'Record',
       );
+    case 'source':
+      return showSource(id);
+    case 'park': {
+      const source = ws.sources.find((s) => s.id === id);
+      if (await mutate('source.park', { id, parked: !source.parked })) dialog.close();
+      break;
+    }
+    case 'track':
+      return trackSource(id);
+    case 'attach':
+      return modal('Attach folder', folderField(),
+        ({ folder }) => mutate('folder.attach', { path: folder }), 'Attach');
+    case 'detach':
+      return modal('Detach folder',
+        '<p>' + escape(id) + '</p><p>Files stay in place. Tracked files may become unavailable.</p>',
+        () => mutate('folder.detach', { path: id }), 'Detach');
+    case 'conversation':
+      return agentView(id, false, true);
     case 'artifact':
       return modal('Save a copy', input('path', 'Project file', '', 'docs/plan.md'), (data) =>
         mutate('artifact.add', data),
@@ -941,9 +1123,9 @@ async function handle(cmd, id) {
       return modal(
         'Launch agent',
         select('tool', 'Tool', { claude: 'Claude Code', codex: 'Codex' }, 'claude') +
-          '<p class="hint">' +
-          escape(ws.folder) +
-          '</p>',
+          select('folder', 'Working folder',
+            Object.fromEntries([ws.folder, ...(ws.folders || [])].map((folder) => [folder, folder])),
+            ws.folder),
         async (data) => {
           await mutate('rex.launch', data);
           toast('Rex created the agent tab. Check it for sign-in or startup errors.');
@@ -959,8 +1141,7 @@ async function handle(cmd, id) {
 }
 async function copyWorkspace(id, data) {
   const imported = await api('import.copy', data, id);
-  selected = imported.id;
-  await navigate();
+  if (!(await navigate('Project', null, imported.id))) return;
   const warn = imported.importWarnings || [];
   if (warn.length) modal('Import notes', warn.map((w) => '<p>' + escape(w) + '</p>').join(''));
   else

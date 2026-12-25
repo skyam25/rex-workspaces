@@ -11,7 +11,12 @@ const help = `Rex Workspaces • local workspace and agent companion
   rws new NAME [--folder PATH]       Create a workspace for a directory
   rws list | doctor | current
   rws tabs [--json]                   Live Rex panes by host and working folder
-  rws open ID | launch ID claude|codex | panel ID
+  rws open ID | launch ID claude|codex [--folder PATH] | panel ID
+  rws project ID | folder ID list|attach|detach [PATH]
+  rws source ID list | source ID ack|park|restore SOURCE_ID
+  rws source ID track PATH_OR_URL [--title NAME] [--kind TYPE] [--scope TEXT]
+                        [--from SOURCE_ID --relation derived|related|supersedes]
+  rws conversations ID [claude|codex THREAD_ID]   Read-only conversation history
   rws browse ID | view ID PATH        Rex preview file blocks
   rws dashboard [ID] [--open] [--port N] [--review REVIEW_ID]
   rws import --preview | import HWS_ID [--root HWS_HOME] [--folder PATH]
@@ -37,6 +42,11 @@ function workspaceName(key) {
 async function main() {
   const values = [
     'folder',
+    'kind',
+    'title',
+    'scope',
+    'from',
+    'relation',
     'root',
     'port',
     'review',
@@ -99,7 +109,9 @@ async function main() {
   const resolveID = (key) => {
     if (key === '.' || !key) {
       if (process.env.RWS_WORKSPACE) return get(process.env.RWS_WORKSPACE).id;
-      const matches = list().filter((w) => w.folder === process.cwd() && !w.archived);
+      const matches = list().filter(
+        (w) => !w.archived && [w.folder, ...(w.folders ?? [])].includes(process.cwd()),
+      );
       if (matches.length === 1) return matches[0].id;
       throw Error('Specify a workspace ID from rws list.');
     }
@@ -125,10 +137,33 @@ async function main() {
       return dashboard();
     case 'current':
       return get(id);
+    case 'project':
+      return call('project');
+    case 'folder': {
+      if (!['list', 'attach', 'detach'].includes(sub) || (sub !== 'list' && !key)) break;
+      const ws = sub === 'list' ? get(id) : call('folder.' + sub, { path: resolve(key) });
+      return [ws.folder, ...(ws.folders ?? [])];
+    }
+    case 'source':
+      if (sub === 'list') return call('project').sources;
+      if (sub === 'ack' && key) return call('source.ack', { id: key });
+      if (['park', 'restore'].includes(sub) && key)
+        return call('source.park', { id: key, parked: sub === 'park' });
+      if (sub === 'track' && key) return call('source.track', {
+        path: key, title: f.title, scope: f.scope, kind: f.kind, from: f.from, relation: f.relation,
+      });
+      break;
+    case 'conversations':
+      if (!sub) return call('conversation.list');
+      if (key) return call('conversation.read', { tool: sub, threadId: key });
+      break;
     case 'panel':
       return await (await import('../core/panel.mjs')).panel(id);
     case 'launch':
-      return call('rex.launch', { tool: sub }).lastLaunch;
+      return call('rex.launch', {
+        tool: sub,
+        folder: f.folder === undefined ? undefined : resolve(f.folder),
+      }).lastLaunch;
     case 'open':
       return summary(call('rex.open'));
     case 'rename':
@@ -165,11 +200,16 @@ async function main() {
     case 'search':
       return call('search', { query: rest.join(' ') });
     case 'context': {
-      const { name, folder, note, decisions, tasks, artifacts } = get(id);
+      const { name, folder, folders, note, decisions, tasks, artifacts, sources } = call('project');
       return {
         name,
         folder,
+        folders,
         note,
+        sources: sources.filter((s) => !s.parked && s.status === 'current').map(
+          ({ id, path, title, kind, scope, from, relation, freshness, affected }) =>
+            ({ id, path, title, kind, scope, from, relation, freshness, affected }),
+        ),
         decisions: decisions.slice(-10),
         tasks: tasks.filter((t) => t.status !== 'done'),
         artifacts: artifacts.slice(-10),

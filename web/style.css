@@ -828,3 +828,72 @@ output {
   background: var(--tint);
   outline-offset: -2px;
 }
+.project,
+dialog h2 {
+  overflow-wrap: anywhere;
+}
+.project-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(275px, 31%);
+  gap: clamp(28px, 4vw, 64px);
+}
+.project .line {
+  padding: 13px 4px;
+  border-bottom: 0;
+  border-radius: 6px;
+}
+.project .line + .line {
+  border-top: 1px solid var(--line);
+}
+.project .line > span {
+  min-width: 0;
+}
+.project .line svg,
+.project-folder svg,
+dialog a {
+  color: var(--accent);
+}
+.project .changed small {
+  padding: 2px 7px;
+  color: #884d13;
+  background: #fff4e4;
+  border-radius: 6px;
+}
+.project .hint + .hint,
+.project .excerpt + .excerpt {
+  margin-top: 8px;
+}
+.project summary {
+  padding: 10px 0;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.project-folder {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 0;
+  font-size: 13px;
+}
+.project-folder span {
+  flex: 1;
+}
+.project-folder small {
+  display: block;
+}
+.project-folder .mini {
+  margin-top: -5px;
+}
+.source-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+@media (max-width: 1050px) {
+  .project-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+}

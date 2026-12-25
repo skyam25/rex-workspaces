@@ -138,16 +138,24 @@ export function agentExecutable(tool) {
   return null;
 }
 
-export function launch(ws, tool) {
+export function launchFolder(ws, folder = ws.folder) {
+  if (![ws.folder, ...(ws.folders ?? [])].includes(folder))
+    throw Error('Choose a folder attached to this workspace');
+  if (realpathSync(folder) !== folder || !statSync(folder).isDirectory())
+    throw Error('Workspace folder moved. Check its path before launching.');
+  return folder;
+}
+
+export function launch(ws, tool, folder = ws.folder) {
   if (!tools.has(tool)) throw new Error('Choose claude or codex.');
-  const args = workspaceArgs(ws);
+  const args = workspaceArgs({ ...ws, folder: launchFolder(ws, folder) });
   const { sessionId, hostId } = open(ws, { existingOnly: Boolean(ws.sessionId) });
   // Codex's shared daemon can inherit a different terminal's environment.
   // Direct CLI users may also have tools available only in their login shell.
   const cmd = [agentExecutable(tool) ?? tool];
   if (tool === 'codex') cmd.push('--no-daemon');
   const made = call(['run', '-s', sessionId, ...args, '--label', tool, '--json', '--', ...cmd]);
-  const result = { sessionId, hostId, blockId: fullId(made.block_ids?.[0], 'block'), tool };
+  const result = { sessionId, hostId, blockId: fullId(made.block_ids?.[0], 'block'), tool, folder };
   const info = terminal(result, 'process');
   if (info.last_exit != null)
     throw new Error('Agent exited during launch. Check the new Rex tab and login PATH.');
@@ -237,6 +245,7 @@ export function register(ws, { tool, threadId, blockId }) {
     registeredAt: Date.now(),
   };
   const p = foreground(agent);
+  if (typeof p.cwd === 'string' && isAbsolute(p.cwd)) agent.folder = p.cwd;
   agent.pid = p.pid;
   agent.name = p.name;
   const path = marker(blockId);

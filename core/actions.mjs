@@ -6,6 +6,8 @@ import * as reviews from './reviews.mjs';
 import { preview, migrate } from './import.mjs';
 import { browse, directory } from './folders.mjs';
 import { transcript } from './transcript.mjs';
+import { conversations, readConversation, recordConversation } from './conversations.mjs';
+import { acknowledge, setParked, sourceList, track } from './sources.mjs';
 
 export function summary({ id, name, folder, archived, updatedAt, sessionId, tasks }) {
   return {
@@ -30,15 +32,22 @@ export function register(input) {
   return store.update(matches[0].id, (w) => {
     if (w.archived || w.sessionId !== sessionId) throw Error('Session changed');
     const agent = rex.register(w, input);
+    recordConversation(w, agent);
     w.agents = w.agents.filter((a) => a.blockId !== agent.blockId);
-    w.agents.push({ ...agent, registeredAt: Date.now() });
+    w.agents.push(agent);
   });
 }
 
-function open(id) {
+function open(id, launchFolder) {
   return store.update(id, (w) => {
     if (w.archived) throw Error('Restore this workspace first');
+    // Refuse an invalid launch before creating any Rex windows.
+    if (launchFolder !== undefined) rex.launchFolder(w, launchFolder);
     const { sessionId, hostId } = rex.open(w);
+    if (w.sessionId !== sessionId) {
+      w.conversations = conversations(w).filter((c) => c.source === 'rex');
+      w.agents = [];
+    }
     w.sessionId = sessionId;
     w.hostId = hostId;
   });
@@ -83,6 +92,45 @@ export function dispatch({ action, id, data = {} }) {
       return migrate(id, undefined, data.folder);
     case 'get':
       return store.get(id);
+    case 'project': {
+      const ws = store.get(id);
+      return {
+        ...ws,
+        folders: ws.folders ?? [],
+        conversations: conversations(ws),
+        sources: sourceList(ws),
+      };
+    }
+    case 'folder.attach':
+    case 'folder.detach':
+      return store.update(id, (w) => {
+        if (w.archived) throw Error('Restore this workspace first');
+        const folders = (w.folders ??= []);
+        if (action === 'folder.attach') {
+          const path = directory(data.path);
+          if (path !== w.folder && !folders.includes(path)) folders.push(path);
+        } else {
+          // A disconnected folder can still be detached by its saved path.
+          const index = folders.indexOf(data.path);
+          if (index < 0) throw Error('Choose an attached folder');
+          folders.splice(index, 1);
+        }
+      });
+    case 'source.track':
+    case 'source.park':
+    case 'source.ack': {
+      let item;
+      store.update(id, (ws) => {
+        if (action === 'source.track') item = track(ws, data);
+        if (action === 'source.ack') item = acknowledge(ws, data.id, data.version);
+        if (action === 'source.park') item = setParked(ws, data.id, data.parked);
+      });
+      return item;
+    }
+    case 'conversation.list':
+      return conversations(store.get(id));
+    case 'conversation.read':
+      return readConversation(store.get(id), data.tool, data.threadId);
     case 'search':
       return store.search(id, data.query);
     case 'rex.open':
@@ -95,8 +143,8 @@ export function dispatch({ action, id, data = {} }) {
     }
     case 'rex.launch': {
       if (!['codex', 'claude'].includes(data.tool)) throw Error('Choose claude or codex');
-      const ws = open(id);
-      const launched = rex.launch(ws, data.tool);
+      const ws = open(id, data.folder);
+      const launched = rex.launch(ws, data.tool, data.folder);
       return store.update(id, (w) => {
         w.lastLaunch = { ...launched, at: Date.now() };
       });

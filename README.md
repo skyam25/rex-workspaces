@@ -2,7 +2,7 @@
 
 Keep project context, tasks, agent conversations and review feedback together. Rex owns the terminals. A local CLI, a keyboard-driven panel and a browser companion share a private SQLite workspace store.
 
-![Task list and project note](docs/evidence/tasks.png)
+![Project sources and working folders](docs/evidence/project.png)
 
 ## Open the dashboard
 
@@ -16,9 +16,17 @@ The server binds to 127.0.0.1 on an available port. Keep that terminal open and 
 
 1. Choose **New workspace** and use **Browse…** to select an existing project folder, or choose **Import from Herdr**. Imports create a separate snapshot. For moved projects, choose the replacement folder on the first import. Archived projects stay archived until you choose **Restore**.
 2. Choose **Open in Rex**. A new session is created when needed. Select it in Rex with ⌘K. The browser remains usable for notes, tasks and reviews while Rex is offline.
-3. Add tasks in **List** or **Board**. Use **Memory** for the current project note and decision log. **Outputs** saves independent copies. ⌘K in the dashboard searches the selected workspace.
+3. Use **Project** to attach working folders, track sources and revisit conversations. ⌘K searches workspace metadata. **Memory** has the current note and decisions. **Tasks** offers an optional list or board. **Outputs** saves independent copies.
 4. Choose **Reviews** to comment on text, answer a question or draw a sketch. **Done** creates feedback. Copy it or, for a verified recipient, paste a draft and check the result in Rex before pressing Return.
 5. Open **Agents** to launch Claude Code or Codex. Enable optional session hooks for automatic registration. Registered conversations support recent local transcript filtering and on-demand terminal capture. Imported conversations are read-only.
+
+## Keep related work together
+
+In **Project**, choose **Attach folder** to link another local directory. **Launch agent** can start Claude or Codex in either folder in the same Rex session. Detaching a folder leaves its files and running processes alone. The original folder remains the default for relative paths, file browsing, snapshots and reviews.
+
+Use **Track source** for a live local path or an HTTP(S) reference. Open a source and choose **Track related source** to connect a presentation to its requirements. Each item can point to one existing item. Choose the relationship deliberately. Only an explicit replacement supersedes the earlier item. **Park in history** removes a reference from current context while keeping it searchable and restorable.
+
+Refresh Project or run `rws context .` to check tracked files. A change in file metadata suggests a review. Marking a PRD reviewed leaves its deck flagged until you review that deck too. Links are stored as supplied after URL normalization and are never fetched. Avoid private tokens in URLs. Conversation history requires registration and an available local transcript to read messages. It grants no terminal access. See the [requirements and capability boundaries](docs/WORKSPACE-REQUIREMENTS.md).
 
 ## Integrate with Rex
 
@@ -59,6 +67,13 @@ rws launch Atlas codex
 rws panel Atlas
 rws review Atlas README.md --open
 rws context Atlas
+rws folder Atlas attach ~/Projects/analytics
+rws launch Atlas codex --folder ~/Projects/analytics
+rws source Atlas track docs/requirements.md --kind PRD --scope "Pilot eligibility"
+# Use the returned source ID for the deck's origin.
+rws source Atlas track docs/briefing.pdf --from SOURCE_ID --relation derived
+rws source Atlas list
+rws conversations Atlas
 rws help
 ```
 

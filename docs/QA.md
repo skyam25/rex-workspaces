@@ -1,5 +1,7 @@
 # Test handoff · December 24, 2026
 
+[Project continuity verification](PROJECT-QA.md) covers the Project dashboard, registered conversations, live sources and multi-folder Rex launches.
+
 Tested on macOS 27.3.1, Node 26.15.0, pnpm 12.29.0, Python 3.13 and Playwright with cached Chromium headless shell build 1255. All workflow checks used synthetic records and isolated state. The CLI checked the running Mac server in read-only mode. Import preview read the available manifest metadata without migrating real work.
 
 | Check | Result and evidence |

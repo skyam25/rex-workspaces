@@ -17,6 +17,8 @@ import {
   openFileBlock,
 } from '../rex/adapter.mjs';
 import { onStart } from '../integrations/session-start.mjs';
+import { dispatch, register as registerAgent } from '../core/actions.mjs';
+import { create } from '../core/store.mjs';
 
 const sessionId = 'session:01a2a73e-c871-761e-b542-e485f997a7dd';
 const blockId = 'block:01a2a73e-c872-7b08-b2d7-8c45f96639f7';
@@ -60,7 +62,7 @@ if(cmd==='block'&&verb==='new') out({block_ids:[block_id]})
 if(cmd==='block'&&verb==='inspect') out({session_id:state.moved?'session:01a2a73e-c871-761e-b542-e485f997a7df':session_id,block:{block_id,creator_name:'com.superlogical.terminal',host_id:'host'}})
 if (cmd!=='block'||verb!=='call'||args[1]!==session_id||args[3]!==block_id) process.exit(2)
 switch(args[4]){
-  case 'process': out({last_exit:state.exit??null,foreground:{pid:state.pid||17,name:state.name||'codex'}})
+  case 'process': out({last_exit:state.exit??null,foreground:{pid:state.pid||17,name:state.name||'codex',cwd:state.cwd}})
   case 'program_status': out({records:[{state:state.busy?'working':'idle',owner:{pid:state.owner||17,name:'codex'}}]})
   case 'modes': out({modes:[{name:'bracketed_paste',set:!state.plain}]})
   case 'format': out({content:'Screen',eof:true})
@@ -81,6 +83,32 @@ process.exit(3)`,
         .map((l) => JSON.parse(l)),
   };
 };
+
+test('same project across folders and pane reuse without inheriting old delivery targets', (t) => {
+  const { ws, set, log } = fixture(t);
+  const { id } = create({ folder: ws.folder });
+  const design = join(ws.folder, 'Design space');
+  mkdirSync(design);
+  const call = (action, data = {}) => dispatch({ action, id, data });
+  call('folder.attach', { path: design });
+  call('rex.launch', { tool: 'codex', folder: design });
+  const args = log().find((e) => e.cmd === 'run').args;
+  assert.equal(args[args.indexOf('--cwd') + 1], design);
+  assert.ok(args.includes('RWS_WORKSPACE=' + id));
+  set({ cwd: design });
+  const first = registerAgent({ ...input, workspace: id }).agents[0];
+  registerAgent({ ...input, workspace: id, threadId: 'thread-2' });
+  registerAgent({ ...input, workspace: id, threadId: 'thread-2' });
+  const project = call('project');
+  assert.equal(project.folder, ws.folder);
+  assert.equal(project.agents.length, 1);
+  assert.equal(project.agents[0].threadId, 'thread-2');
+  assert.equal(project.conversations.length, 2);
+  assert.equal(project.conversations[0].folder, design);
+  assert.equal(call('search', { query: 'thread-1' })[0].kind, 'conversation');
+  assert.throws(() => call('agent.draft', { id: first.id, text: 'stale' }), /Unknown agent/);
+  assert.ok(!log().some((o) => o.args.includes('write')));
+});
 
 test('agent lookup skips relative PATH entries, directories and non-executable files', (t) => {
   const { ws } = fixture(t);

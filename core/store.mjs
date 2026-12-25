@@ -274,6 +274,12 @@ export function search(id, query = '') {
     add('decision', d.id, headline.slice(0, 160), [headline.slice(160), ...rest], d.createdAt);
   }
   for (const a of ws.artifacts) add('artifact', a.id, a.title, [basename(a.path)], a.createdAt);
+  for (const s of ws.sources ?? [])
+    add('source', s.id, s.title, [s.scope, s.kind, s.status, s.path, s.relation, s.from], s.createdAt);
+  for (const c of ws.conversations ?? []) {
+    if (!ws.agents.some((a) => a.tool === c.tool && a.threadId === c.threadId))
+      add('conversation', c.tool + ':' + c.threadId, c.tool, [c.threadId, c.folder], c.lastSeen);
+  }
   for (const a of ws.agents) add('agent', a.id, a.tool, [a.threadId, a.blockId], a.registeredAt);
   for (const a of ws.source?.sessions ?? []) {
     if (a.session)
