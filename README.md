@@ -24,9 +24,14 @@ The server binds to 127.0.0.1 on an available port. Keep that terminal open and 
 
 In **Project**, choose **Attach folder** to link another local directory. **Launch agent** can start Claude or Codex in either folder in the same Rex session. Detaching a folder leaves its files and running processes alone. The original folder remains the default for relative paths, file browsing, snapshots and reviews.
 
-Use **Track source** for a live local path or an HTTP(S) reference. Open a source and choose **Track related source** to connect a presentation to its requirements. Each item can point to one existing item. Choose the relationship deliberately. Only an explicit replacement supersedes the earlier item. **Park in history** removes a reference from current context while keeping it searchable and restorable.
+Use **Track source** for a local file or an HTTP(S) link. A project can start with one rough note. You can come back later without creating a task, writing a session summary or reorganizing folders.
 
-Refresh Project or run `rws context .` to check tracked files. A change in file metadata suggests a review. Marking a PRD reviewed leaves its deck flagged until you review that deck too. Links are stored as supplied after URL normalization and are never fetched. Avoid private tokens in URLs. Conversation history requires registration and an available local transcript to read messages. It grants no terminal access. See the [requirements and capability boundaries](docs/WORKSPACE-REQUIREMENTS.md).
+1. **Capture a decision once.** Save meeting notes as a tracked text file or paste them into the current note. Open **Project → Review suggestions**. A line like “Decision: Invite five pilot teams” can become a scoped decision with a citation. Choose whether to replace an earlier decision or keep both. **Memory** keeps the history. To record a decision directly, choose **Memory → Decision**.
+2. **Find work you can reuse.** Possible duplicates show why they matched. Mark intentional reuse as related, dismiss a match, or keep one and park the other. **Park in history** is reversible. Open a tracked source and choose **Read source** for supported local text. Use **Link to source** on a conversation message to record where someone produced, reviewed or informed the work.
+3. **Follow changes.** Use **Track related source** to connect a deck to its PRD. Use **Manage inputs** to add the metric definition and label the slide that relies on it. Refresh Project to see what changed. Acknowledging the PRD leaves the deck flagged until you review it too. **Mark delivered** pauses input warnings. **Return to draft** checks those inputs again. Use **Outputs** if you need a preserved copy.
+4. **Resume across agents.** Open **Project → Session context → Preview**. Enable automatic context once per project if you want the installed SessionStart hook to share the brief with managed Claude Code and Codex sessions. Sharing starts off. A brief can include a note excerpt, accepted decisions, scopes, source titles and change warnings. Check the preview before sharing a project with another agent. Run `rws brief . "interview agenda"` to focus on a different question at any time.
+
+Analysis runs locally over the current note and explicitly tracked text. Links are never fetched. Avoid private tokens in URLs. No Slack or Granola integration is required. See the [scope, limits and examples](docs/WORKSPACE-REQUIREMENTS.md#local-project-memory) and [verification notes](docs/PROJECT-QA.md).
 
 ## Integrate with Rex
 
@@ -73,6 +78,11 @@ rws source Atlas track docs/requirements.md --kind PRD --scope "Pilot eligibilit
 # Use the returned source ID for the deck's origin.
 rws source Atlas track docs/briefing.pdf --from SOURCE_ID --relation derived
 rws source Atlas list
+rws source Atlas input DECK_ID --from METRIC_ID --section "Slide 3"
+rws insights Atlas
+rws proposal Atlas accept CANDIDATE --scope "Canada pilot" --replaces PREVIOUS_DECISION_ID
+rws duplicate Atlas related MATCH
+rws brief Atlas "leadership deck"
 rws conversations Atlas
 rws help
 ```

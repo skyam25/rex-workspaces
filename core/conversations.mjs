@@ -75,8 +75,31 @@ export function conversations(ws) {
   return [...index.values()].sort((a, b) => (b.lastSeen ?? -1) - (a.lastSeen ?? -1));
 }
 
-export function readConversation(ws, tool, threadId) {
+export function readConversation(ws, tool, threadId, anchors = false) {
   const row = conversations(ws).find((c) => c.tool === tool && c.threadId === threadId);
   if (!row) throw Error('Unknown conversation in this workspace');
-  return transcript(ws, row);
+  return transcript(ws, row, anchors);
+}
+
+export function linkTurn(ws, { id, tool, threadId, turnId, relation, unlink = false }) {
+  if (ws.archived) throw Error('Restore this workspace first');
+  const source = ws.sources?.find((s) => s.id === id);
+  if (!source) throw Error('Choose a tracked source');
+  if (typeof unlink !== 'boolean' || typeof turnId !== 'string' || !turnId)
+    throw Error('Choose a unique turn');
+  const threads = source.threads ?? [];
+  const index = threads.findIndex((t) =>
+    t.tool === tool && t.threadId === threadId && t.turnId === turnId);
+  if (unlink) {
+    if (index < 0) throw Error('Unknown turn link');
+    threads.splice(index, 1);
+    return source;
+  }
+  if (!['produced', 'reviewed', 'informed'].includes(relation)) throw Error('Choose a relationship');
+  const turn = readConversation(ws, tool, threadId, true).find((t) => t.turnId === turnId);
+  if (!turn) throw Error('Turn unavailable. Refresh conversation history.');
+  const entry = { tool, threadId, turnId, relation, at: timestamp(turn.at), role: turn.role };
+  threads[index < 0 ? threads.length : index] = entry;
+  source.threads = threads;
+  return source;
 }

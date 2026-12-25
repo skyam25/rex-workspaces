@@ -6,8 +6,12 @@ import * as reviews from './reviews.mjs';
 import { preview, migrate } from './import.mjs';
 import { browse, directory } from './folders.mjs';
 import { transcript } from './transcript.mjs';
-import { conversations, readConversation, recordConversation } from './conversations.mjs';
-import { acknowledge, setParked, sourceList, track } from './sources.mjs';
+import { conversations, readConversation, recordConversation, linkTurn } from './conversations.mjs';
+import { acknowledge, linkInput, local, markDelivered, setParked, sourceList, track } from './sources.mjs';
+import { currentDecisions, resolveDecision } from './decisions.mjs';
+import { checkCitations, decisionDocs, evidence, insights, resolveDuplicate } from './insights.mjs';
+import { brief } from './brief.mjs';
+import { digest, readProse } from './reading.mjs';
 
 export function summary({ id, name, folder, archived, updatedAt, sessionId, tasks }) {
   return {
@@ -90,15 +94,53 @@ export function dispatch({ action, id, data = {} }) {
       return preview();
     case 'import.copy':
       return migrate(id, undefined, data.folder);
-    case 'get':
-      return store.get(id);
+    case 'get': {
+      const ws = store.get(id);
+      checkCitations(ws);
+      return { ...ws, currentDecisions: currentDecisions(ws) };
+    }
+    case 'brief':
+      return brief(store.get(id), data.query);
+    case 'insights':
+      return insights(store.get(id));
+    case 'context.set':
+      return store.update(id, (ws) => {
+        if (ws.archived) throw Error('Restore this workspace first');
+        if (typeof data.enabled !== 'boolean') throw Error('Choose whether to share session context');
+        ws.autoContext = data.enabled;
+      });
+    case 'decision.resolve':
+    case 'duplicate.resolve': {
+      let result;
+      store.update(id, (ws) => {
+        if (ws.archived) throw Error('Restore this workspace first');
+        result = action === 'decision.resolve'
+          ? resolveDecision(ws, decisionDocs(ws, evidence(ws).docs), data)
+          : resolveDuplicate(ws, data);
+      });
+      return result;
+    }
+    case 'index':
     case 'project': {
       const ws = store.get(id);
+      checkCitations(ws);
+      const sources = sourceList(ws);
+      const byId = new Map(sources.map((s) => [s.id, s]));
+      for (const pair of ws.relatedPairs ?? []) {
+        const [a, b] = pair.split(':').map((key) => byId.get(key));
+        if (a && b) {
+          (a.related ??= []).push({ id: b.id, title: b.title });
+          (b.related ??= []).push({ id: a.id, title: a.title });
+        }
+      }
       return {
         ...ws,
         folders: ws.folders ?? [],
         conversations: conversations(ws),
-        sources: sourceList(ws),
+        autoContext: ws.autoContext === true,
+        currentDecisions: currentDecisions(ws),
+        sources,
+        insights: action === 'project' ? insights(ws, sources) : undefined,
       };
     }
     case 'folder.attach':
@@ -111,17 +153,40 @@ export function dispatch({ action, id, data = {} }) {
           if (path !== w.folder && !folders.includes(path)) folders.push(path);
         } else {
           // A disconnected folder can still be detached by its saved path.
-          const index = folders.indexOf(data.path);
+          let index = folders.indexOf(data.path);
+          if (index < 0) {
+            try {
+              index = folders.indexOf(directory(data.path));
+            } catch {
+              // Only an exact saved path can detach a disconnected folder.
+            }
+          }
           if (index < 0) throw Error('Choose an attached folder');
           folders.splice(index, 1);
         }
       });
+    case 'source.read': {
+      const ws = store.get(id);
+      const source = ws.sources?.find((s) => s.id === data.id);
+      if (!source || /^https?:/i.test(source.path)) throw Error('Choose a local source');
+      const file = local(ws, source.path);
+      if (file.path !== source.path) throw Error('Source has moved');
+      const { text, reason } = readProse(file.path, file.stamp);
+      if (text === undefined) throw Error(reason);
+      return { text, version: digest(text) };
+    }
     case 'source.track':
+    case 'source.thread':
+    case 'source.input':
+    case 'source.delivery':
     case 'source.park':
     case 'source.ack': {
       let item;
       store.update(id, (ws) => {
         if (action === 'source.track') item = track(ws, data);
+        if (action === 'source.thread') item = linkTurn(ws, data);
+        if (action === 'source.input') item = linkInput(ws, data);
+        if (action === 'source.delivery') item = markDelivered(ws, data.id, data.delivered);
         if (action === 'source.ack') item = acknowledge(ws, data.id, data.version);
         if (action === 'source.park') item = setParked(ws, data.id, data.parked);
       });
@@ -130,7 +195,7 @@ export function dispatch({ action, id, data = {} }) {
     case 'conversation.list':
       return conversations(store.get(id));
     case 'conversation.read':
-      return readConversation(store.get(id), data.tool, data.threadId);
+      return readConversation(store.get(id), data.tool, data.threadId, true);
     case 'search':
       return store.search(id, data.query);
     case 'rex.open':

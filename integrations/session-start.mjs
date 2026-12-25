@@ -1,4 +1,5 @@
-// Shared command hook. No prompts, no stdout, no account edits.
+// Registration is silent unless this workspace opted in to a startup brief.
+// Providers consume hookSpecificOutput directly. Never type into a terminal.
 export async function onStart(tool, env, stream, register) {
   if (!['claude', 'codex'].includes(tool) || !env.REX_BLOCK || !env.RWS_WORKSPACE) return;
   let payload = '';
@@ -15,12 +16,21 @@ export async function onStart(tool, env, stream, register) {
     !event.session_id
   )
     return;
-  register({ workspace: env.RWS_WORKSPACE, tool, threadId: event.session_id, blockId: env.REX_BLOCK });
+  const ws = await register({
+    workspace: env.RWS_WORKSPACE, tool, threadId: event.session_id, blockId: env.REX_BLOCK,
+  });
+  if (ws?.autoContext !== true || !ws.sessionId || ws.archived || ws.id !== env.RWS_WORKSPACE) return;
+  const active = ws.agents.find((a) => a.blockId === env.REX_BLOCK);
+  if (!active || active.sessionId !== ws.sessionId || active.tool !== tool ||
+      active.threadId !== event.session_id) return;
+  const { brief } = await import('../core/brief.mjs');
+  return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: brief(ws).text } };
 }
 if (import.meta.main && process.env.REX_BLOCK && process.env.RWS_WORKSPACE) {
   try {
     const { register } = await import('../core/actions.mjs');
-    await onStart(process.argv[2], process.env, process.stdin, register);
+    const response = await onStart(process.argv[2], process.env, process.stdin, register);
+    if (response) console.log(JSON.stringify(response));
   } catch (error) {
     // A registration failure must not break the user's agent startup.
     if (process.env.RWS_DEBUG) console.error('RWS registration failed.', error.message);

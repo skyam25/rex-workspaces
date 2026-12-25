@@ -15,6 +15,7 @@ import {
 import { homedir } from 'node:os';
 import { basename, join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { currentDecisions } from './decisions.mjs';
 
 export const home = () =>
   resolve(process.env.RWS_HOME || join(homedir(), '.local/state/rex-workspaces'));
@@ -229,9 +230,22 @@ export function perform(id, action, data = {}) {
           break;
         }
         case 'decision.add': {
+          if (ws.archived) throw Error('Restore this workspace first');
           const text = string(data.text, 'Decision').trim();
           if (!text) throw new Error('Enter a decision');
-          ws.decisions.push({ id: uid('d'), text, createdAt: now });
+          const decision = { id: uid('d'), text, createdAt: now };
+          if (data.scope) {
+            const scope = string(data.scope, 'Scope', 500).trim();
+            if (/[\x00-\x1f\x7f]/.test(scope)) throw Error('Enter a single line for scope');
+            decision.scope = scope;
+          }
+          if (data.replaces) {
+            const prior = currentDecisions(ws).find((d) => d.id === data.replaces);
+            if (!prior) throw Error('Choose a current decision to replace');
+            prior.supersededBy = decision.id;
+            decision.replaces = prior.id;
+          }
+          ws.decisions.push(decision);
           break;
         }
         case 'note.set':
@@ -271,11 +285,14 @@ export function search(id, query = '') {
   for (const t of ws.tasks) add('task', t.id, t.title, [t.status, t.detail], t.updatedAt);
   for (const d of ws.decisions) {
     const [headline, ...rest] = d.text.split('\n');
-    add('decision', d.id, headline.slice(0, 160), [headline.slice(160), ...rest], d.createdAt);
+    add('decision', d.id, headline.slice(0, 160),
+      [d.scope, d.supersededBy && 'Superseded', d.sourceId, headline.slice(160), ...rest], d.createdAt);
   }
   for (const a of ws.artifacts) add('artifact', a.id, a.title, [basename(a.path)], a.createdAt);
   for (const s of ws.sources ?? [])
-    add('source', s.id, s.title, [s.scope, s.kind, s.status, s.path, s.relation, s.from], s.createdAt);
+    add('source', s.id, s.title, [s.scope, s.kind, s.status, s.path, s.relation, s.from,
+      ...(s.inputs ?? []).flatMap((i) => [i.section, i.id]),
+      ...(s.threads ?? []).flatMap((t) => [t.relation, t.threadId])], s.createdAt);
   for (const c of ws.conversations ?? []) {
     if (!ws.agents.some((a) => a.tool === c.tool && a.threadId === c.threadId))
       add('conversation', c.tool + ':' + c.threadId, c.tool, [c.threadId, c.folder], c.lastSeen);

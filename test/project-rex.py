@@ -72,6 +72,24 @@ def run(home):
         assert fg.get("cwd") == str(other) and fg["name"] == "claude", fg
         for thread in ("first-0001", "second-002", "second-002"):
             cli("register", "--workspace", wid, "--block", block, "--tool", "claude", "--thread", thread)
+        def startup():
+            return subprocess.check_output(
+                [node, "integrations/session-start.mjs", "claude"], cwd=ROOT,
+                env=dict(env, REX_BLOCK=block, RWS_WORKSPACE=wid), timeout=15, text=True,
+                input=json.dumps(dict(hook_event_name="SessionStart", session_id="second-002")))
+        assert startup() == ""
+        (other / "meeting.md").write_text("Private discussion.\nDecision: Invite five pilot teams.")
+        cli("source", wid, "track", other / "meeting.md")
+        candidate = cli("insights", wid)["suggestions"][0]
+        cli("proposal", wid, "accept", candidate["id"], "--scope", "Pilot")
+        cli("auto-context", wid, "on")
+        context = cli("brief", wid)["text"]
+        assert "Invite five pilot teams" in context and "Private discussion" not in context
+        assert json.loads(startup()) == {"hookSpecificOutput": {
+            "hookEventName": "SessionStart", "additionalContext": context}}
+        cli("auto-context", wid, "off")
+        assert startup() == ""
+        print("Verified SessionStart opt-in, accepted decision, scope and preview parity")
         view = cli("project", wid)
         assert view["sessionId"] == sid and view["folder"] == str(project)
         assert [a["threadId"] for a in view["agents"]] == ["second-002"]

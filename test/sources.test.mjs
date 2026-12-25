@@ -12,7 +12,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { acknowledge, setParked, sourceList, track } from '../core/sources.mjs';
+import {
+  acknowledge, linkInput, local, markDelivered, setParked, sourceList, track,
+} from '../core/sources.mjs';
 
 function workspace(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'rws-sources-')));
@@ -149,4 +151,96 @@ test('relationships must be explicit, valid and local to a writable workspace', 
   assert.throws(() => acknowledge(ws, b.id), /Restore/);
   assert.throws(() => track(ws, { path: b.path }), /Restore/);
   assert.equal(sourceList(ws).length, 2);
+});
+
+test('a deck checks each input without attaching importance to Markdown formatting', (t) => {
+  const { ws, repo } = workspace(t);
+  const prd = track(ws, { path: 'PRD.md' });
+  const sql = track(ws, { path: join(repo, 'model.sql') });
+  const deck = track(ws, { path: 'https://example.org/slides', from: prd.id, relation: 'derived' });
+  const input = { id: deck.id, from: sql.id, section: 'Slide 3' };
+  linkInput(ws, input);
+  const view = () => sourceList(ws)[2];
+  const before = view().version;
+  assert.deepEqual(view().inputs, [{ id: sql.id, title: 'model.sql', section: 'Slide 3' }]);
+  writeFileSync(prd.path, '## First **draft**\n');
+  assert.equal(sourceList(ws)[0].freshness, 'unchanged');
+  assert.equal(view().version, before);
+  writeFileSync(sql.path, 'select 2');
+  assert.throws(() => acknowledge(ws, deck.id, before), /changed/);
+  acknowledge(ws, sql.id);
+  linkInput(ws, input);
+  assert.deepEqual(view().changedInputs, [sql.id]);
+  writeFileSync(prd.path, '# Second draft');
+  assert.deepEqual(view().changedInputs, [prd.id, sql.id]);
+  acknowledge(ws, deck.id, view().version);
+  assert.equal(view().affected, false);
+  assert.equal(sourceList(ws)[0].freshness, 'changed');
+  setParked(ws, sql.id, true);
+  assert.deepEqual(view().changedInputs, [sql.id]);
+  acknowledge(ws, deck.id);
+  track(ws, { path: 'https://example.org/v2', relation: 'supersedes', from: sql.id });
+  assert.equal(view().affected, true);
+  renameSync(sql.path, sql.path + '.old');
+  assert.throws(() => acknowledge(ws, deck.id), /missing/);
+  linkInput(ws, { ...input, unlink: true });
+  assert.equal(view().affected, false);
+  assert.deepEqual(view().inputs, []);
+});
+
+test('delivery suppresses upstream churn until reuse and preserves prior review state', (t) => {
+  const { ws } = workspace(t);
+  const prd = track(ws, { path: 'PRD.md' });
+  const deck = track(ws, { path: 'https://example.org/deck' });
+  const input = { id: deck.id, from: prd.id };
+  linkInput(ws, input);
+  const view = () => sourceList(ws)[1];
+  markDelivered(ws, deck.id, true);
+  writeFileSync(prd.path, 'Eligibility changed');
+  assert.equal(view().delivered, true);
+  assert.equal(view().affected, false);
+  assert.deepEqual(view().changedInputs, []);
+  assert.throws(() => acknowledge(ws, deck.id), /delivered/);
+  assert.throws(() => linkInput(ws, { ...input, unlink: true }), /delivered/);
+  markDelivered(ws, deck.id, false);
+  assert.deepEqual(view().changedInputs, [prd.id]);
+  markDelivered(ws, deck.id, true);
+  markDelivered(ws, deck.id, false);
+  assert.equal(view().affected, true);
+  acknowledge(ws, deck.id, view().version);
+  assert.equal(view().affected, false);
+});
+
+test('cycle checks cover a mix of primary and secondary links and allow shared inputs', (t) => {
+  const { ws } = workspace(t);
+  const a = track(ws, { path: 'PRD.md' });
+  const b = track(ws, { path: 'https://example.org/b', from: a.id });
+  const c = track(ws, { path: 'https://example.org/c' });
+  linkInput(ws, { id: c.id, from: b.id });
+  linkInput(ws, { id: c.id, from: a.id });
+  assert.throws(() => linkInput(ws, { id: a.id, from: c.id }), /cycle/);
+  assert.throws(() => track(ws, { path: a.path, from: c.id }), /cycle/);
+  assert.throws(() => linkInput(ws, { id: b.id, from: a.id }), /primary/);
+  assert.throws(() => track(ws, { path: c.path, from: a.id }), /already/);
+  assert.throws(() => linkInput(ws, { id: c.id, from: a.id, section: 'a\nb' }), /section/);
+  assert.throws(() => markDelivered(ws, a.id, 'yes'), /boolean/);
+  ws.archived = true;
+  assert.throws(() => linkInput(ws, { id: c.id, from: a.id }), /Restore/);
+  assert.throws(() => markDelivered(ws, a.id, true), /Restore/);
+});
+
+test('existing metadata baselines still match untouched files and upgrade on review', (t) => {
+  const { ws } = workspace(t);
+  const prd = track(ws, { path: 'PRD.md' });
+  const deck = track(ws, { path: 'https://example.org/slides', from: prd.id, relation: 'derived' });
+  prd.baseline = local(ws, prd.path).stamp;
+  deck.upstream = JSON.stringify([prd.id, prd.baseline, null]);
+  const [first, second] = sourceList(ws);
+  assert.equal(first.freshness, 'unchanged');
+  assert.equal(second.affected, false);
+  acknowledge(ws, prd.id);
+  assert.equal(sourceList(ws)[1].affected, false);
+  acknowledge(ws, deck.id);
+  writeFileSync(prd.path, '# First draft');
+  assert.equal(sourceList(ws)[1].affected, false);
 });

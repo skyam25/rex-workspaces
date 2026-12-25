@@ -2,6 +2,7 @@
 import { readdirSync, openSync, closeSync, fstatSync, readSync, constants } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { digest } from './reading.mjs';
 
 function locate(root, id, depth) {
   const found = [];
@@ -21,7 +22,7 @@ function locate(root, id, depth) {
   return found[0];
 }
 
-export function transcript(ws, agent) {
+export function transcript(ws, agent, anchors = false) {
   const id = agent.threadId;
   if (!/^[A-Za-z0-9_-]{8,120}$/.test(id || '') || !['codex', 'claude'].includes(agent.tool))
     throw Error('No local transcript for this agent');
@@ -63,10 +64,20 @@ export function transcript(ws, agent) {
                 .map((c) => c.text)
                 .join('\n')
             : '';
-      if (text.trim()) turns.push({ role, text: text.slice(0, 20000), at: rec.timestamp });
+      if (text.trim()) {
+        const turn = { role, text: text.slice(0, 20000), at: rec.timestamp };
+        if (anchors) turn.turnId = digest(JSON.stringify([agent.tool, id, line]));
+        turns.push(turn);
+      }
     }
   } finally {
     closeSync(fd);
   }
-  return turns.slice(-100);
+  const recent = turns.slice(-100);
+  if (anchors) {
+    const counts = new Map();
+    for (const t of turns) counts.set(t.turnId, (counts.get(t.turnId) || 0) + 1);
+    for (const t of recent) if (counts.get(t.turnId) > 1) t.turnId = null;
+  }
+  return recent;
 }

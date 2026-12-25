@@ -14,6 +14,12 @@ const help = `Rex Workspaces • local workspace and agent companion
   rws open ID | launch ID claude|codex [--folder PATH] | panel ID
   rws project ID | folder ID list|attach|detach [PATH]
   rws source ID list | source ID ack|park|restore SOURCE_ID
+  rws source ID input|unlink SOURCE_ID --from INPUT_ID [--section TEXT]
+  rws source ID deliver|reopen SOURCE_ID
+  rws source ID thread|unthread SOURCE_ID --tool TOOL --thread THREAD --turn TURN [--relation produced|reviewed|informed]
+  rws brief ID [FOCUS...] | auto-context ID on|off | insights ID
+  rws proposal ID accept|dismiss CANDIDATE [--scope TEXT] [--replaces DECISION_ID|keep]
+  rws duplicate ID dismiss|related|keep MATCH [--keep SOURCE_ID]
   rws source ID track PATH_OR_URL [--title NAME] [--kind TYPE] [--scope TEXT]
                         [--from SOURCE_ID --relation derived|related|supersedes]
   rws conversations ID [claude|codex THREAD_ID]   Read-only conversation history
@@ -23,7 +29,8 @@ const help = `Rex Workspaces • local workspace and agent companion
   rws archive ID | restore ID | rename ID NAME
   rws task ID add TITLE [--status todo|doing|waiting|done] [--detail TEXT]
   rws task ID move TASK_ID STATUS | task ID list
-  rws note ID [TEXT] | decision ID TEXT | context ID | search ID WORDS...
+  rws note ID [TEXT] | decision ID TEXT [--scope TEXT] [--replaces DECISION_ID]
+  rws context ID | search ID WORDS...
   rws artifact ID add PATH | artifact ID list
   rws review ID FILE | ask ID QUESTION | sketch ID TITLE [--agent AGENT_ID]
   rws agents ID | transcript ID AGENT_ID | capture ID AGENT_ID
@@ -47,6 +54,10 @@ async function main() {
     'scope',
     'from',
     'relation',
+    'section',
+    'turn',
+    'replaces',
+    'keep',
     'root',
     'port',
     'review',
@@ -139,13 +150,38 @@ async function main() {
       return get(id);
     case 'project':
       return call('project');
+    case 'insights':
+      return call('insights');
+    case 'brief': {
+      const result = call('brief', { query: rest.join(' ') });
+      return f.json ? result : result.text;
+    }
+    case 'auto-context':
+      if (sub === 'on' || sub === 'off')
+        return { enabled: call('context.set', { enabled: sub === 'on' }).autoContext };
+      break;
+    case 'proposal':
+      if (key) return call('decision.resolve', {
+        id: key, choice: sub, scope: f.scope, replaces: f.replaces,
+      });
+      break;
+    case 'duplicate':
+      if (key) return call('duplicate.resolve', { id: key, choice: sub, keep: f.keep });
+      break;
     case 'folder': {
       if (!['list', 'attach', 'detach'].includes(sub) || (sub !== 'list' && !key)) break;
       const ws = sub === 'list' ? get(id) : call('folder.' + sub, { path: resolve(key) });
       return [ws.folder, ...(ws.folders ?? [])];
     }
     case 'source':
-      if (sub === 'list') return call('project').sources;
+      if (sub === 'list') return call('index').sources;
+      if (key && ['thread', 'unthread'].includes(sub))
+        return call('source.thread', { id: key, tool: f.tool, threadId: f.thread, turnId: f.turn,
+          relation: f.relation || 'informed', unlink: sub === 'unthread' });
+      if (key && ['deliver', 'reopen'].includes(sub))
+        return call('source.delivery', { id: key, delivered: sub === 'deliver' });
+      if (key && f.from && ['input', 'unlink'].includes(sub))
+        return call('source.input', { id: key, from: f.from, section: f.section, unlink: sub === 'unlink' });
       if (sub === 'ack' && key) return call('source.ack', { id: key });
       if (['park', 'restore'].includes(sub) && key)
         return call('source.park', { id: key, parked: sub === 'park' });
@@ -196,21 +232,21 @@ async function main() {
     case 'note':
       return rest.length ? call('note.set', { text: rest.join(' ') }).note : get(id).note;
     case 'decision':
-      return call('decision.add', { text: rest.join(' ') }).decisions.at(-1);
+      return call('decision.add', { text: rest.join(' '), scope: f.scope, replaces: f.replaces }).decisions.at(-1);
     case 'search':
       return call('search', { query: rest.join(' ') });
     case 'context': {
-      const { name, folder, folders, note, decisions, tasks, artifacts, sources } = call('project');
+      const { name, folder, folders, note, currentDecisions, tasks, artifacts, sources } = call('index');
       return {
         name,
         folder,
         folders,
         note,
-        sources: sources.filter((s) => !s.parked && s.status === 'current').map(
-          ({ id, path, title, kind, scope, from, relation, freshness, affected }) =>
-            ({ id, path, title, kind, scope, from, relation, freshness, affected }),
+        sources: sources.filter((s) => !s.parked && !s.delivered && s.status === 'current').map(
+          ({ id, path, title, kind, scope, from, relation, freshness, affected, inputs, changedInputs, related, threads }) =>
+            ({ id, path, title, kind, scope, from, relation, freshness, affected, inputs, changedInputs, related, threads }),
         ),
-        decisions: decisions.slice(-10),
+        decisions: currentDecisions.slice(-10),
         tasks: tasks.filter((t) => t.status !== 'done'),
         artifacts: artifacts.slice(-10),
       };

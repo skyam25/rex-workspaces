@@ -361,12 +361,130 @@ function reviewLink(r) {
 const relations = { derived: 'Based on', supersedes: 'Replaces', related: 'Related to' };
 const threadKey = (a) => a.tool + ':' + a.threadId;
 const needsCheck = (s) =>
-  s.affected || s.freshness === 'missing' || s.freshness === 'changed';
+  s.freshness === 'missing' || (!s.delivered && (s.affected || s.freshness === 'changed'));
 function sourceState(s) {
   if (s.status === 'superseded') return 'Superseded';
   if (s.freshness === 'missing') return 'Unavailable';
+  if (s.delivered) return 'Delivered';
   if (s.affected) return 'Check origin';
   return { changed: 'File changed', unverified: 'Unverified', unchanged: 'Unchanged' }[s.freshness];
+}
+function decisionEntry(decision, compact = false) {
+  const source = ws.sources?.find((s) => s.id === decision.sourceId);
+  const note = decision.sourceId === 'note';
+  const title = note ? 'Current note' : source?.title;
+  const changedNote = note && decision.citationChanged;
+  const citation = changedNote
+    ? '<p class="hint">Earlier note · line ' + escape(decision.line) + '</p>'
+    : title
+    ? folderButton(note ? 'citation' : 'passage', escape(title) + ' · line ' + escape(decision.line) + icon('arrow'),
+        note ? 'note' : decision.id, 'link citation')
+    : '';
+  const prior = !ws.currentDecisions.some((d) => d.id === decision.id);
+  const replacement = prior &&
+    ws.decisions.find((item) => item.id === (decision.supersededBy || decision.replacedBy));
+  const status = prior
+    ? 'Superseded' + (replacement ? ' · ' + replacement.text.slice(0, 120) : '')
+    : '';
+  const warning = source && decision.citationChanged === true ? 'Citation changed or unavailable' : '';
+  const meta = [compact ? '' : date(decision.createdAt), decision.scope, status, warning].filter(Boolean);
+  return '<article class="decision-entry">' +
+    (meta.length ? '<p class="hint">' + escape(meta.join(' · ')) + '</p>' : '') +
+    '<p class="' + (compact ? 'excerpt' : 'prose') + '">' + escape(decision.text) + '</p>' +
+    citation + '</article>';
+}
+function suggestions(byId) {
+  if (!ws.insights || ws.archived) return '';
+  const { suggestions, duplicates, skipped, method } = ws.insights;
+  const total = suggestions.length + duplicates.length;
+  const title = (id) => id === 'note' ? 'Current note' : escape(byId.get(id)?.title || id);
+  const omissions = skipped.length
+    ? '<details><summary>Not analyzed · ' + skipped.length + '</summary>' +
+      skipped.map((item) => '<p class="hint">' + title(item.id) + ' · ' +
+        escape(item.reason) + '</p>').join('') + '</details>'
+    : '';
+  if (!total) return omissions;
+  return '<details class="suggestions"><summary>Review suggestions · ' + total + '</summary>' +
+    suggestions.map((item) => btn('consider',
+      '<span>' + escape(item.text) + '<em>' + title(item.sourceId) + ' · line ' +
+      escape(item.line) + '</em></span><small>' +
+      (item.possibleConflictIds.length ? 'Check conflict' : 'Decision') + '</small>',
+      'line', item.id)).join('') +
+    duplicates.map((item) => btn('compare',
+      '<span>' + title(item.left) + ' & ' + title(item.right) + '<em>' + escape(item.reason) +
+      '</em></span><small>Possible duplicate</small>', 'line', item.id)).join('') +
+    (method ? '<p class="hint">Comparison method · ' + escape(method) + '</p>' : '') +
+    '</details>' + omissions;
+}
+function sourceLink(id, label) {
+  if (id === 'note') return folderButton('citation', escape(label) + ' · Current note', id, 'line');
+  const source = ws.sources.find((s) => s.id === id);
+  if (!source) throw Error('Source unavailable. Refresh the project.');
+  return folderButton('source', '<span>' + escape(label) + ' · ' + escape(source.title) +
+    '<em>' + escape(source.path) + '</em></span>' + icon('arrow'), id, 'line evidence');
+}
+function considerDecision(id) {
+  const d = ws.insights.suggestions.find((s) => s.id === id);
+  if (!d) throw Error('Suggestion unavailable. Refresh the project.');
+  const active = ws.currentDecisions.slice().reverse();
+  const conflicts = active.filter((item) => d.possibleConflictIds.includes(item.id));
+  const options = { '': 'Choose how to resolve', keep: 'Keep existing decisions too' };
+  for (const item of conflicts.length ? conflicts : active)
+    options[item.id] = 'Replace · ' + [item.scope, item.text].filter(Boolean).join(' · ');
+  modal(
+    'Review decision',
+    '<p class="prose">' + escape(d.text) + '</p>' +
+      sourceLink(d.sourceId, 'Line ' + d.line) +
+      (conflicts.length
+        ? '<h3 class="conflict">Possible conflict</h3>' + conflicts.map((item) => decisionEntry(item)).join('')
+        : '') +
+      input('scope', 'Applies to (optional)', d.scope || '', 'For example, pilot customers', false) +
+      (active.length ? select('replaces', 'Existing decisions', options, conflicts.length ? '' : 'keep') : '') +
+      folderButton('ignoreDecision', 'Dismiss suggestion', id, 'link'),
+    ({ scope, replaces }) => {
+      if (conflicts.length && !replaces) throw Error('Choose what to keep or replace.');
+      return mutate('decision.resolve', { id, choice: 'accept', scope, replaces: replaces || undefined });
+    },
+    'Accept decision',
+  );
+}
+function compareSources(id) {
+  const match = ws.insights.duplicates.find((item) => item.id === id);
+  if (!match) throw Error('Suggestion unavailable. Refresh the project.');
+  modal(
+    'Possible duplicate',
+    '<p>' + escape(match.reason) + '</p>' +
+      sourceLink(match.left, 'A') + sourceLink(match.right, 'B') +
+      select('choice', 'What should happen?', {
+        '': 'Choose an action',
+        related: 'Mark as related',
+        dismiss: 'Dismiss this match',
+        left: 'Keep A and park B',
+        right: 'Keep B and park A',
+      }, '') +
+      '<p class="hint">Parking hides the source from current context. Both original files stay in place.</p>',
+    ({ choice }) => {
+      if (!choice) throw Error('Choose an action for this pair.');
+      return mutate('duplicate.resolve', choice === 'left' || choice === 'right'
+        ? { id, choice: 'keep', keep: match[choice] }
+        : { id, choice });
+    },
+    'Apply',
+  );
+}
+async function previewBrief() {
+  const request = navigation;
+  const brief = await api('brief');
+  if (request !== navigation || dialog.open) return;
+  modal(
+    'Session context',
+    '<p>With the SessionStart hook installed, this workspace can send a brief to Claude Code or Codex when you start a session in Rex.</p>' +
+      '<p class="hint">Preview based on current project information</p>' +
+      '<pre class="brief">' + escape(brief.text) + '</pre>' +
+      '<p class="hint">Changes apply to future sessions in this workspace only.</p>',
+    () => mutate('context.set', { enabled: !ws.autoContext }),
+    ws.autoContext ? 'Turn off automatic context' : 'Enable automatic context',
+  );
 }
 function project() {
   const byId = new Map(ws.sources.map((s) => [s.id, s]));
@@ -417,7 +535,7 @@ function project() {
     '<section class="project"><div class="row heading"><h1>' + escape(ws.name) + '</h1>' +
     (ws.archived ? '<small>Archived</small>' : add('launch', 'Launch agent')) +
     '</div><div class="project-grid"><div>' +
-    group('Sources', sources, ws.archived ? '' : add('track', 'Track source')) +
+    group('Sources', suggestions(byId) + sources, ws.archived ? '' : add('track', 'Track source')) +
     group(
       'Conversation history',
       '<p class="hint">Read-only references. Recent messages need a matching local transcript.</p>' +
@@ -439,11 +557,13 @@ function project() {
     ) +
     group(
       'Decisions',
-      ws.decisions.slice(-3).reverse().map((d) =>
-        '<p class="excerpt">' + escape(d.text) + '</p>',
-      ).join('') || '<p class="hint">No decisions recorded</p>',
+      ws.currentDecisions.slice(-3).reverse()
+        .map((d) => decisionEntry(d, true)).join('') || '<p class="hint">No decisions recorded</p>',
       btn('page', 'Memory ' + icon('arrow'), 'link', 'Memory'),
     ) +
+    (ws.archived ? '' : group('Session context',
+      '<p class="hint">Automatic context is ' + (ws.autoContext ? 'on' : 'off') +
+      '. Requires the SessionStart hook.</p>', btn('brief', 'Preview', 'link'))) +
     '</aside></div></section>'
   );
 }
@@ -467,7 +587,65 @@ function trackSource(parent = '') {
     'Track source',
   );
 }
-function showSource(id) {
+function editInputs(id) {
+  const source = ws.sources.find((s) => s.id === id);
+  if (!source) throw Error('Refresh the project before editing inputs.');
+  const linked = new Set([id, source.from, ...(source.inputs || []).map((s) => s.id)]);
+  const options = ws.sources
+    .filter((s) => !linked.has(s.id) && !s.parked && s.status !== 'superseded')
+    .map((s) => [s.id, s.title + ' · ' + s.path]);
+  modal(
+    'Manage inputs',
+    '<p>' + escape(source.title) + '</p>' +
+      (source.inputs || []).map((item) =>
+        '<div class="row"><span>' + escape([item.title, item.section].filter(Boolean).join(' · ')) +
+        '</span>' + folderButton('unlink', 'Unlink', item.id, 'link') + '</div>',
+      ).join('') +
+      (options.length
+        ? select('from', 'Additional source', Object.fromEntries(options), options[0][0]) +
+          input('section', 'Section (optional)', '', 'For example, pilot eligibility', false)
+        : '<p class="hint">Track another source to add it as an input.</p>'),
+    options.length ? (data) => mutate('source.input', { id, ...data }) : null,
+    'Add input',
+  );
+  dialog.querySelector('form').dataset.source = id;
+}
+function threadLinks(source) {
+  if (!source.threads?.length) return '';
+  return '<h3>Linked messages</h3>' + source.threads.map(({ tool, threadId, turnId, role, at, relation }) => {
+    const ref = JSON.stringify({ id: source.id, tool, threadId, turnId, relation });
+    const label = [role === 'user' ? 'You' : titleCase(tool), titleCase(relation), date(at)]
+      .filter(Boolean).join(' · ');
+    return '<div class="actions">' + folderButton('openTurn',
+      '<span>' + escape(label) + '<em>' + escape(threadId) + ' · ' + escape(turnId.slice(0, 8)) +
+      '</em></span>' + icon('arrow'), ref, 'line') +
+      (ws.archived ? '' : folderButton('unlinkTurn', 'Unlink', ref, 'link')) + '</div>';
+  }).join('');
+}
+async function previewSource(id, citation) {
+  const view = dialog.querySelector('.source-preview');
+  if (!view) return;
+  view.textContent = 'Reading source…';
+  try {
+    const file = await api('source.read', { id });
+    if (!view.isConnected) return;
+    const exact = citation && citation.sourceVersion === file.version;
+    const lines = file.text.split(/\r\n?|\n/);
+    if (exact) {
+      const at = citation.line - 1;
+      const mark = document.createElement('mark');
+      mark.textContent = lines[at];
+      view.replaceChildren(lines.slice(0, at).join('\n') + '\n', mark, '\n' + lines.slice(at + 1).join('\n'));
+      mark.scrollIntoView({ block: 'center' });
+    } else {
+      view.textContent = (citation ? 'Citation changed. Showing the current file.\n\n' : '') +
+        (file.text || 'Empty file');
+    }
+  } catch {
+    view.textContent = 'Preview unavailable. Check the original file.';
+  }
+}
+function showSource(id, citation) {
   const s = ws.sources.find((item) => item.id === id);
   if (!s) throw Error('Source unavailable. Refresh the project.');
   const origin = ws.sources.find((item) => item.id === s.from);
@@ -476,9 +654,14 @@ function showSource(id) {
   const link = (label, item) =>
     folderButton('source', '<span>' + escape(item.title) + '</span><small>' + escape(label) +
       '</small>' + icon('arrow'), item.id, 'line');
-  const missingOrigin = s.relation === 'derived' && (!origin || origin.freshness === 'missing');
+  const missingOrigin = s.changedInputs?.some((key) => {
+    const source = ws.sources.find((item) => item.id === key);
+    return !source || source.freshness === 'missing';
+  });
+  const linkInput = (label, item) =>
+    link((s.changedInputs?.includes(item.id) ? 'Check · ' : '') + label, item);
   const canReview =
-    !ws.archived && s.status !== 'superseded' && s.freshness !== 'missing' &&
+    !ws.archived && !s.delivered && s.status !== 'superseded' && s.freshness !== 'missing' &&
     !missingOrigin && needsCheck(s);
   modal(
     s.title,
@@ -486,13 +669,28 @@ function showSource(id) {
       '</p><p>' + (/^https?:\/\//i.test(s.path)
         ? '<a href="' + escape(s.path) + '" target="_blank" rel="noreferrer">' + escape(s.path) + '</a>'
         : escape(s.path)) + '</p>' +
-      (missingOrigin
+      (/\.(md|markdown|txt|mdx|rst|adoc)$/i.test(s.path) && !/^https?:/i.test(s.path)
+        ? '<div class="source-preview brief">' +
+          folderButton('previewSource', 'Read source', id, 'link') + '</div>'
+        : '') +
+      (s.delivered
+        ? '<p class="hint">Already shared. Return to draft to check for changes before reuse.</p>'
+        : missingOrigin
         ? '<p>Restore the original source before reviewing this item.</p>'
         : s.affected
-          ? '<p>The original source changed or was replaced. Check whether this item still reflects it.</p>'
+          ? '<p>Check the inputs marked below before reusing this item.</p>'
           : '') +
-      (origin ? link(relations[s.relation], origin) : '') +
+      (origin ? linkInput(relations[s.relation], origin) : '') +
+      (s.inputs || []).map((item) => linkInput(item.section || 'Input', item)).join('') +
+      (s.related || []).map((item) => link('Related to', item)).join('') +
       related.map((item) => link(reverse[item.relation], item)).join('') +
+      ws.sources.filter((item) => item.inputs?.some((input) => input.id === id))
+        .map((item) => link('Used by', item)).join('') +
+      threadLinks(s) +
+      (ws.archived || s.parked || s.status === 'superseded' ? '' : '<p class="actions source-actions">' +
+        (s.delivered ? '' : folderButton('inputs', 'Manage inputs', id, 'link')) +
+        folderButton('delivery', s.delivered ? 'Return to draft' : 'Mark delivered', id, 'link') +
+        '</p>') +
       (ws.archived ? '' : '<p class="actions source-actions">' +
         folderButton('track', 'Track related source', s.id, 'link') +
         folderButton('park', s.parked ? 'Restore to project' : 'Park in history', s.id, 'link') +
@@ -501,6 +699,7 @@ function showSource(id) {
     canReview ? () => mutate('source.ack', { id, version: s.version }) : null,
     'Mark reviewed',
   );
+  if (citation) previewSource(id, citation);
 }
 function content() {
   if (!ws)
@@ -559,14 +758,7 @@ function content() {
         ws.decisions
           .slice()
           .reverse()
-          .map(
-            (d) =>
-              '<article><time>' +
-              date(d.createdAt) +
-              '</time><p class="prose">' +
-              escape(d.text) +
-              '</p></article>',
-          )
+          .map((d) => decisionEntry(d))
           .join('') || '<p class="hint">No decisions recorded</p>',
       ) +
       (ws.instructions
@@ -662,6 +854,7 @@ function content() {
 
 function draw() {
   shell();
+  const expanded = view.querySelector('.suggestions[open]')?.dataset.project === selected;
   view.scrollTop = 0;
   const item = ws?.reviews.find((r) => r.id === review);
   view.replaceChildren();
@@ -669,6 +862,11 @@ function draw() {
   sessionStorage.review = item?.id || '';
   if (!item) {
     view.innerHTML = content();
+    const disclosure = view.querySelector('.suggestions');
+    if (disclosure) {
+      disclosure.dataset.project = selected;
+      disclosure.open = expanded;
+    }
     return;
   }
   const original = ws.id;
@@ -787,9 +985,24 @@ function search() {
   };
   field.oninput();
 }
-async function agentView(id, screen = false, history = false) {
+function linkTurn(ref) {
+  const sources = ws.sources.filter((s) => !s.parked && s.status === 'current');
+  if (!sources.length) throw Error('Track a source in this project first.');
+  modal(
+    'Link message to source',
+    '<p class="hint">Only the reference is saved. The message stays in the local transcript.</p>' +
+      select('id', 'Source', Object.fromEntries(sources.map((s) => [s.id, s.title + ' · ' + s.path])), sources[0].id) +
+      select('relation', 'This message', {
+        informed: 'Informed the source', produced: 'Produced the source', reviewed: 'Reviewed the source',
+      }, 'informed'),
+    (data) => mutate('source.thread', { ...ref, ...data }),
+    'Link message',
+  );
+}
+async function agentView(id, screen = false, history = false, anchor = '') {
   const conversation = history && page === 'Project' &&
     ws.conversations.find((item) => threadKey(item) === id);
+  if (anchor && !conversation) throw Error('Linked conversation unavailable.');
   const old = history && !conversation && ws.source?.sessions?.find((a) => a.session === id);
   const agent = history
     ? conversation || (old && { tool: old.tool || 'claude', threadId: id })
@@ -822,14 +1035,25 @@ async function agentView(id, screen = false, history = false) {
     const v = conversation
       ? await api('conversation.read', { tool: agent.tool, threadId: agent.threadId })
       : await api(history ? 'history.read' : screen ? 'agent.capture' : 'agent.transcript', { id });
+    if (anchor && v.filter((t) => t.turnId === anchor).length !== 1) {
+      el.textContent = 'Linked message unavailable in the recent local transcript.';
+      return;
+    }
     el.innerHTML = screen
       ? '<pre>' + escape(v) + '</pre>'
       : v
           .map(
             (t) =>
-              '<div><b>' +
+              (anchor && t.turnId === anchor ? '<div class="linked-turn"><small>Linked message</small> ' : '<div>') +
+              '<b>' +
               escape(t.role === 'user' ? 'You' : agent.tool) +
-              '</b><p class="prose">' +
+              '</b>' +
+              (conversation && !ws.archived && t.turnId
+                ? folderButton('linkTurn', 'Link to source', JSON.stringify({
+                    tool: agent.tool, threadId: agent.threadId, turnId: t.turnId,
+                  }), 'link')
+                : '') +
+              '<p class="prose">' +
               escape(t.text) +
               '</p></div>',
           )
@@ -838,11 +1062,12 @@ async function agentView(id, screen = false, history = false) {
     if (filter)
       filter.oninput = () => {
         for (const turn of el.children)
-          turn.hidden = !turn.textContent.toLowerCase().includes(filter.value.toLowerCase());
+          turn.hidden = !turn.querySelector('p').textContent.toLowerCase().includes(filter.value.toLowerCase());
       };
-    el.scrollTop = el.scrollHeight;
+    if (anchor) el.querySelector('.linked-turn').scrollIntoView({ block: 'start' });
+    else el.scrollTop = el.scrollHeight;
   } catch (e) {
-    el.textContent = e.message;
+    el.textContent = (anchor ? 'Linked message unavailable. ' : '') + e.message;
   }
 }
 function folderButton(cmd, label, id = '', cls = 'btn') {
@@ -1017,12 +1242,50 @@ async function handle(cmd, id) {
     case 'decision':
       return modal(
         'Record a decision',
-        area('text', 'What did you decide and why?'),
+        area('text', 'What did you decide and why?') +
+          input('scope', 'Applies to (optional)', '', 'Pilot cohort', false) +
+          (ws.currentDecisions.length ? select('replaces', 'Replaces', {
+            '': 'Keep existing decisions',
+            ...Object.fromEntries(ws.currentDecisions.map((d) => [d.id, [d.scope, d.text].filter(Boolean).join(' · ')])),
+          }, '') : ''),
         (data) => mutate('decision.add', data),
         'Record',
       );
     case 'source':
       return showSource(id);
+    case 'previewSource':
+      return previewSource(id);
+    case 'passage': {
+      const d = ws.decisions.find((item) => item.id === id);
+      if (d && (page === 'Project' || await navigate('Project'))) return showSource(d.sourceId, d);
+      break;
+    }
+    case 'inputs':
+      return editInputs(id);
+    case 'unlink': {
+      const form = dialog.querySelector('form');
+      if (await mutate('source.input', { id: form.dataset.source, from: id, unlink: true }) &&
+          form.isConnected) dialog.close();
+      break;
+    }
+    case 'delivery': {
+      const source = ws.sources.find((s) => s.id === id);
+      if (await mutate('source.delivery', { id, delivered: !source.delivered })) dialog.close();
+      break;
+    }
+    case 'citation':
+      if (id === 'note') return navigate('Memory');
+      if (page === 'Project' || await navigate('Project')) return showSource(id);
+      break;
+    case 'consider':
+      return considerDecision(id);
+    case 'ignoreDecision':
+      if (await mutate('decision.resolve', { id, choice: 'dismiss' })) dialog.close();
+      break;
+    case 'compare':
+      return compareSources(id);
+    case 'brief':
+      return previewBrief();
     case 'park': {
       const source = ws.sources.find((s) => s.id === id);
       if (await mutate('source.park', { id, parked: !source.parked })) dialog.close();
@@ -1039,6 +1302,17 @@ async function handle(cmd, id) {
         () => mutate('folder.detach', { path: id }), 'Detach');
     case 'conversation':
       return agentView(id, false, true);
+    case 'linkTurn':
+      return linkTurn(JSON.parse(id));
+    case 'openTurn': {
+      const ref = JSON.parse(id);
+      return agentView(threadKey(ref), false, true, ref.turnId);
+    }
+    case 'unlinkTurn': {
+      const ref = JSON.parse(id);
+      if (await mutate('source.thread', { ...ref, unlink: true })) dialog.close();
+      break;
+    }
     case 'artifact':
       return modal('Save a copy', input('path', 'Project file', '', 'docs/plan.md'), (data) =>
         mutate('artifact.add', data),

@@ -45,6 +45,18 @@ function setup(t) {
   return { env, json, run, project, failure };
 }
 
+test('manual decisions replace explicitly across sessions and cannot replace stale IDs', (t) => {
+  const { json, project, failure } = setup(t);
+  const { id } = json('new', 'Policy', '--folder', project);
+  const first = json('decision', id, 'Keep interviews open', '--scope', 'Students');
+  const next = json('decision', id, 'Close interviews', '--scope', 'Students', '--replaces', first.id);
+  assert.equal(next.replaces, first.id);
+  assert.match(failure('decision', id, 'Reopen', '--replaces', first.id), /current decision/);
+  assert.deepEqual(json('context', id).decisions, [next]);
+  assert.equal(json('search', id, 'Students', 'Superseded')[0].id, first.id);
+  assert.equal(json('brief', id).text.includes(first.text), false);
+});
+
 test('CLI manages tasks, memory and archived workspaces through independent processes', (t) => {
   const { json, run, project, failure } = setup(t);
   assert.deepEqual(json('list'), []);

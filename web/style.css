@@ -658,6 +658,17 @@ dialog p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.turns .link {
+  margin-left: 10px;
+}
+.turns .linked-turn {
+  background: var(--tint);
+  border-left: 3px solid var(--accent);
+  padding: 8px 12px;
+}
+dialog .actions > .line {
+  min-width: 0;
+}
 .error {
   color: #a23519;
 }
@@ -896,4 +907,58 @@ dialog a {
     flex-direction: column;
     gap: 0;
   }
+}
+.project .suggestions {
+  padding: 0 12px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.project .suggestions summary {
+  color: var(--accent);
+  font-weight: 600;
+}
+.project .suggestions .line {
+  background: transparent;
+}
+.project .suggestions .line:hover {
+  background: var(--tint);
+}
+.project .suggestions .hint {
+  padding-bottom: 10px;
+}
+.decision-entry + .decision-entry {
+  margin-top: 14px;
+}
+.decision-entry .citation {
+  max-width: 100%;
+  font-size: 12px;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+dialog .evidence > span,
+dialog .row > span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+dialog .evidence em {
+  margin-top: 3px;
+}
+dialog .conflict {
+  color: #884d13;
+  margin: 14px 0 6px;
+}
+dialog .brief {
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 8px;
+  max-height: 38dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.5 ui-monospace, monospace;
+}
+dialog:has(.brief) footer {
+  flex-wrap: wrap;
 }
